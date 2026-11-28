@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Edition, Entry, Match, Player, Team } from "@/db/schema";
-import { computeRivalry, type AllData } from "@/lib/stats";
+import { computeRecentGames, computeRivalry, type AllData } from "@/lib/stats";
 
 // Dados montados à mão: duas edições entre Ana (1) e Beto (2), com Caio (3)
 // de figurante para garantir que jogos com outros não entram.
@@ -100,5 +100,23 @@ describe("confronto direto", () => {
     expect(r.games).toHaveLength(0);
     expect(r.streak).toBeNull();
     expect(r.biggest).toEqual({ a: null, b: null });
+  });
+});
+
+describe("últimos jogos do jogador", () => {
+  it("pega os mais recentes contra qualquer um, com o resultado do lado dele", () => {
+    const games = computeRecentGames(sample(), 1, 5);
+    expect(games.map((g) => `${g.edition.number} ${g.label} ${g.opponent.name} ${g.myScore}-${g.oppScore} ${g.outcome}`)).toEqual([
+      "2 Semifinal Beto 1-2 D",
+      "2 Grupo A Beto 2-2 E",
+      "1 Final Beto 1-1 D", // perdeu nos pênaltis
+      "1 Grupo A Caio 5-0 V",
+      "1 Grupo A Beto 3-0 V",
+    ]);
+  });
+
+  it("respeita o limite e quem não jogou fica sem nada", () => {
+    expect(computeRecentGames(sample(), 2, 2)).toHaveLength(2);
+    expect(computeRecentGames(sample(), 99)).toEqual([]);
   });
 });
