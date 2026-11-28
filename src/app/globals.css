@@ -217,6 +217,37 @@ fieldset label:has(input[type="radio"]:checked) {
     min-width: 0;
     text-align: center;
   }
+  /* Botão de trocar o jogador, no canto do cartão. */
+  .rivalry-hero-side {
+    position: relative;
+  }
+  .rivalry-swap {
+    position: absolute;
+    top: -8px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 2px solid var(--color-night);
+    border-radius: 50%;
+    background: linear-gradient(#ffd95e, #f7a81d);
+    box-shadow: 0 3px 0 var(--color-night);
+    color: #5b3600;
+    transition: transform 120ms;
+  }
+  .rivalry-swap.is-a {
+    left: calc(50% + 26px);
+  }
+  .rivalry-swap.is-b {
+    right: calc(50% + 26px);
+  }
+  .rivalry-swap:hover {
+    transform: rotate(180deg);
+  }
+  .rivalry-swap:active {
+    translate: 0 2px;
+    box-shadow: 0 1px 0 var(--color-night);
+  }
   .rivalry-hero-name {
     max-width: 100%;
     overflow: hidden;
@@ -1803,6 +1834,61 @@ fieldset label:has(input[type="radio"]:checked) {
   max-width: 440px;
   padding: 24px;
   animation: reveal 0.25s steps(3, jump-end) both;
+}
+
+/* Janela de trocar o jogador do confronto (src/components/RivalrySwap.tsx). */
+.swap-window {
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  max-height: min(86dvh, 760px);
+  padding: 20px 16px 16px;
+}
+.swap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 8px;
+  margin: 12px -4px 0;
+  padding: 6px 4px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (min-width: 520px) {
+  .swap-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.swap-grid .player-card {
+  position: relative;
+}
+/* a janela é mais estreita que a página: selos sem quebrar linha */
+.swap-grid .player-badge {
+  white-space: nowrap;
+}
+.swap-grid .player-card.is-locked {
+  cursor: default;
+  filter: grayscale(0.7) brightness(0.8);
+}
+.swap-tag {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  rotate: -8deg;
+  padding: 2px 8px;
+  border: 2px solid var(--color-night);
+  border-radius: 8px;
+  background: var(--color-accent);
+  color: #5b3600;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .swap-window {
+    padding: 18px 12px 12px;
+  }
 }
 
 /* Modal do placar (src/components/ScoreDialog.tsx). */

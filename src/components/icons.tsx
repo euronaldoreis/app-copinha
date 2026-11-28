@@ -92,6 +92,14 @@ export const ShuffleIcon = icon(
   </>,
 );
 
+/** Duas setas em ciclo: trocar uma coisa por outra. */
+export const SwapIcon = icon(
+  <>
+    <path d="M4 9h13l-3.5-3.5" />
+    <path d="M20 15H7l3.5 3.5" />
+  </>,
+);
+
 export const LockIcon = icon(
   <>
     <rect x="4" y="10.5" width="16" height="10.5" rx="2.5" />
