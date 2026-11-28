@@ -235,18 +235,27 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
           >
             <Arcade>{player.name}</Arcade>
           </h1>
-          <p className="mt-2 text-[14px] font-bold leading-snug text-muted">
-            {stats.participations
-              ? plural(stats.participations, "participação", "participações")
-              : "Ainda não participou de nenhuma edição"}
-            {stats.bestResult &&
-              ` · melhor campanha: ${resultLabel(stats.bestResult).toLowerCase()}`}
-          </p>
-          {stats.played > 0 && (
+          {/* Selos: edições disputadas e melhor campanha */}
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <span className="profile-chip">
+              {stats.participations
+                ? plural(stats.participations, "edição", "edições")
+                : "Estreante"}
+            </span>
+            {stats.bestResult && (
+              <span className="profile-chip is-best" title="Melhor campanha">
+                <Trophy3D width={14} height={14} />
+                {resultLabel(stats.bestResult)}
+              </span>
+            )}
+          </div>
+          {stats.played > 0 ? (
             <>
-              <div className="mt-3 flex items-baseline justify-between gap-2 text-[14px] font-black">
-                <span>Aproveitamento</span>
-                <span className="num text-accent">{stats.pct ?? 0}%</span>
+              <div className="mt-3.5 flex items-end justify-between gap-2">
+                <span className="profile-label">Aproveitamento</span>
+                <span className="num font-pixel text-[20px] leading-none text-accent min-[381px]:text-[22px]">
+                  {stats.pct ?? 0}%
+                </span>
               </div>
               <div
                 className="progress mt-1.5"
@@ -258,12 +267,48 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
               >
                 <span style={{ width: `${stats.pct ?? 0}%` }} />
               </div>
-              <p className="num mt-2 text-[13px] font-bold leading-snug text-muted">
-                {stats.wins}V {stats.draws}E {stats.losses}D ·{" "}
-                {plural(stats.gf, "gol marcado", "gols marcados")} ·{" "}
-                {plural(stats.ga, "sofrido", "sofridos")}
-              </p>
+
+              {/* Vitórias, empates e derrotas */}
+              <dl className="profile-record mt-3">
+                <div className="is-V">
+                  <dt>{stats.wins === 1 ? "Vitória" : "Vitórias"}</dt>
+                  <dd className="num">{stats.wins}</dd>
+                </div>
+                <div className="is-E">
+                  <dt>{stats.draws === 1 ? "Empate" : "Empates"}</dt>
+                  <dd className="num">{stats.draws}</dd>
+                </div>
+                <div className="is-D">
+                  <dt>{stats.losses === 1 ? "Derrota" : "Derrotas"}</dt>
+                  <dd className="num">{stats.losses}</dd>
+                </div>
+              </dl>
+
+              {/* Gols */}
+              <dl className="profile-goals mt-2">
+                <div>
+                  <dt>Marcados</dt>
+                  <dd className="num">{stats.gf}</dd>
+                </div>
+                <div>
+                  <dt>Sofridos</dt>
+                  <dd className="num">{stats.ga}</dd>
+                </div>
+                <div>
+                  <dt>Saldo</dt>
+                  <dd
+                    className={`num ${stats.gf - stats.ga > 0 ? "text-[#5be06b]" : stats.gf - stats.ga < 0 ? "text-[#ff8a80]" : ""}`}
+                  >
+                    {stats.gf - stats.ga > 0 ? "+" : ""}
+                    {stats.gf - stats.ga}
+                  </dd>
+                </div>
+              </dl>
             </>
+          ) : (
+            <p className="mt-3 text-[14px] font-bold leading-snug text-muted">
+              Ainda não jogou nenhuma partida.
+            </p>
           )}
         </div>
       </header>
