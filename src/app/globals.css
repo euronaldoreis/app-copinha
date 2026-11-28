@@ -374,6 +374,43 @@ fieldset label:has(input[type="radio"]:checked) {
   .rivalry-form-chip.is-D {
     background: #d9473b;
   }
+  /* Últimos jogos no perfil: V/E/D com o adversário e o placar embaixo. */
+  .recent-form {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 14px 8px 12px;
+  }
+  .recent-form-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    text-align: center;
+  }
+  .recent-form-item .rivalry-form-chip {
+    width: 40px;
+    height: 40px;
+    font-size: 19px;
+  }
+  .recent-form-opp {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 900;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recent-form-score {
+    margin-top: -3px;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .recent-form-score small {
+    font-size: 10px;
+  }
   .rivalry-share {
     display: inline-flex;
     align-items: center;

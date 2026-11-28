@@ -11,7 +11,7 @@ import { Ball3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d"
 import { ProfileCard } from "@/components/ProfileCard";
 import { cardHighlight, TIER_LABELS, tierOf, type CardHighlight, type Tier } from "@/lib/tier";
 import type { Edition, Entry, Team } from "@/db/schema";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
 import { getDb } from "@/db";
 import { AccessLinkPanel } from "@/components/AccessLinkPanel";
@@ -21,7 +21,7 @@ import { formatDate, plural, resultLabel } from "@/lib/labels";
 import { sortEditions } from "@/lib/services";
 import { AttributeRadar } from "@/components/AttributeRadar";
 import { ATTRIBUTES, computeAttributes } from "@/lib/attributes";
-import { computeHeadToHead, computeRanking, pct } from "@/lib/stats";
+import { computeHeadToHead, computeRanking, computeRecentGames, pct } from "@/lib/stats";
 
 /** Quadro de número com ícone, como os contadores de um jogo. */
 function StatTile({
@@ -179,6 +179,7 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
   const tier = tierOf(stats.bestResult, stats.titles);
   const highlight = cardHighlight(tier, stats);
   const rivals = computeHeadToHead(data, player.id);
+  const recent = computeRecentGames(data, player.id, 5);
   const hasHistory = data.entries.some((e) => e.playerId === player.id);
 
   return (
@@ -290,6 +291,40 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
           label={stats.played === 1 ? "Jogo" : "Jogos"}
         />
       </div>
+
+      {recent.length > 0 && (
+        <Section title="Últimos jogos" aside="Do mais recente">
+          <ol className="card recent-form" aria-label={`Últimos jogos de ${player.name}, do mais recente`}>
+            {recent.map((g, i) => (
+              <li key={g.matchId}>
+                <Link
+                  href={`/confronto/${player.id}/${g.opponent.id}`}
+                  className="recent-form-item"
+                  title={`${g.edition.name} · ${g.label}`}
+                  aria-label={`${g.outcome === "V" ? "Vitória" : g.outcome === "D" ? "Derrota" : "Empate"} contra ${g.opponent.name}, ${g.myScore} a ${g.oppScore}`}
+                >
+                  <span
+                    className={`rivalry-form-chip is-${g.outcome} anim-pop`}
+                    style={{ "--i": i } as CSSProperties}
+                  >
+                    {g.outcome}
+                  </span>
+                  <span className="recent-form-opp">{g.opponent.name}</span>
+                  <span className="recent-form-score num">
+                    {g.myScore}x{g.oppScore}
+                    {g.myPens != null && g.oppPens != null && (
+                      <small>
+                        {" "}
+                        ({g.myPens}–{g.oppPens})
+                      </small>
+                    )}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
 
       {attributes && (
         <Section title="Atributos">

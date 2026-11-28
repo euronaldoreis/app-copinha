@@ -350,6 +350,72 @@ export function computeRivalry(data: AllData, aId: number, bId: number): Rivalry
   };
 }
 
+/** Um jogo recente do jogador, visto do lado dele. */
+export interface RecentGame {
+  matchId: number;
+  edition: Edition;
+  label: string;
+  opponent: Player;
+  myScore: number;
+  oppScore: number;
+  myPens: number | null;
+  oppPens: number | null;
+  /** V, E ou D (no mata-mata, os pênaltis decidem o empate). */
+  outcome: "V" | "E" | "D";
+}
+
+/** Os últimos jogos de um jogador, contra qualquer um, do mais recente. */
+export function computeRecentGames(data: AllData, playerId: number, limit = 5): RecentGame[] {
+  const entryById = new Map(data.entries.map((e) => [e.id, e]));
+  const playerById = new Map(data.players.map((p) => [p.id, p]));
+  const editionById = new Map(data.editions.map((e) => [e.id, e]));
+  const roundsOf = new Map<number, number>();
+  const rounds = (editionId: number) => {
+    if (!roundsOf.has(editionId))
+      roundsOf.set(
+        editionId,
+        knockoutRounds(data.matches.filter((m) => m.editionId === editionId)),
+      );
+    return roundsOf.get(editionId)!;
+  };
+
+  const out: { game: RecentGame; key: [number, number, number] }[] = [];
+  for (const m of data.matches) {
+    if (!isPlayed(m)) continue;
+    const home = entryById.get(m.homeEntryId!);
+    const away = entryById.get(m.awayEntryId!);
+    const edition = editionById.get(m.editionId);
+    if (!home || !away || !edition) continue;
+    const isHome = home.playerId === playerId;
+    if (!isHome && away.playerId !== playerId) continue;
+    const opponent = playerById.get(isHome ? away.playerId : home.playerId);
+    if (!opponent) continue;
+    const myScore = isHome ? m.homeScore! : m.awayScore!;
+    const oppScore = isHome ? m.awayScore! : m.homeScore!;
+    const myPens = isHome ? m.homePens : m.awayPens;
+    const oppPens = isHome ? m.awayPens : m.homePens;
+    const totalRounds = rounds(edition.id);
+    const diff =
+      myScore - oppScore || (m.stage !== "grupo" ? (myPens ?? 0) - (oppPens ?? 0) : 0);
+    out.push({
+      key: [edition.number, matchOrder(m, totalRounds), m.id],
+      game: {
+        matchId: m.id,
+        edition,
+        label: stageName(m, edition, totalRounds),
+        opponent,
+        myScore,
+        oppScore,
+        myPens,
+        oppPens,
+        outcome: diff > 0 ? "V" : diff < 0 ? "D" : "E",
+      },
+    });
+  }
+  out.sort((x, y) => y.key[0] - x.key[0] || y.key[1] - x.key[1] || y.key[2] - x.key[2]);
+  return out.slice(0, limit).map((o) => o.game);
+}
+
 export interface TeamStats {
   team: Team;
   uses: number;
