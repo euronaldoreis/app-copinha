@@ -9,16 +9,13 @@ import { Empty, PageTitle, Section } from "@/components/ui";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
 import { plural } from "@/lib/labels";
-import { tierOf } from "@/lib/tier";
-import { computeRanking } from "@/lib/stats";
+import { playerItems } from "@/lib/playerItems";
 
 export const metadata: Metadata = { title: "Jogadores" };
 
 export default async function PlayersPage() {
   const [data, admin] = await Promise.all([getData(), isAdmin()]);
-  const players = computeRanking(data).sort((a, b) =>
-    a.player.name.localeCompare(b.player.name, "pt-BR"),
-  );
+  const players = playerItems(data);
 
   return (
     <>
@@ -42,25 +39,7 @@ export default async function PlayersPage() {
           ao montar uma edição.
         </Empty>
       ) : (
-        <PlayersList
-          players={players.map((r) => ({
-            id: r.player.id,
-            name: r.player.name,
-            photoUrl: r.player.photoUrl,
-            avatar: r.player.avatar,
-            titles: r.titles,
-            tier: tierOf(r.bestResult, r.titles),
-            level: r.participations,
-            detail: r.participations
-              ? [
-                  plural(r.participations, "participação", "participações"),
-                  r.pct != null ? `${r.pct}% de aproveitamento` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : "Ainda não participou",
-          }))}
-        />
+        <PlayersList players={players} />
       )}
 
       {admin && (

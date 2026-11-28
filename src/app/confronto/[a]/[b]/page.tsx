@@ -6,10 +6,13 @@ import { Avatar } from "@/components/Avatar";
 import { ShuffleIcon } from "@/components/icons";
 import { CountUp } from "@/components/RecordsBoard";
 import { RivalryShare } from "@/components/RivalryShare";
+import { RivalrySwap } from "@/components/RivalrySwap";
 import { TeamShield } from "@/components/TeamShield";
 import { Disclosure, PageTitle, Section } from "@/components/ui";
 import type { Player } from "@/db/schema";
+import { getData } from "@/lib/data";
 import { formatDate, plural } from "@/lib/labels";
+import { playerItems } from "@/lib/playerItems";
 import type { Rivalry, RivalryGame } from "@/lib/stats";
 import { loadRivalry, rivalryHref, rivalrySummary, sortedPlayers } from "../../load";
 import { Picker } from "../../Picker";
@@ -97,9 +100,14 @@ function Score({ game }: { game: RivalryGame }) {
 
 export default async function RivalryPage(props: Props) {
   const params = await props.params;
-  const [loaded, players] = await Promise.all([loadRivalry(params.a, params.b), sortedPlayers()]);
+  const [loaded, players, data] = await Promise.all([
+    loadRivalry(params.a, params.b),
+    sortedPlayers(),
+    getData(),
+  ]);
   if (!loaded) notFound();
   const { a, b, rivalry } = loaded;
+  const cards = playerItems(data);
   const { record, games, biggest, knockouts, finals } = rivalry;
   const total = record.played || 1;
   const share = (n: number) => `${(n / total) * 100}%`;
@@ -124,14 +132,22 @@ export default async function RivalryPage(props: Props) {
   if (finals.a + finals.b > 0) rows.push({ label: "Finais vencidas", a: finals.a, b: finals.b });
 
   const hero = (p: Player, wins: number, side: "a" | "b") => (
-    <Link
-      href={`/jogadores/${p.id}`}
+    <div
       className={`rivalry-hero-side ${side === "a" ? "slide-from-left" : "slide-from-right"}`}
     >
-      <Avatar name={p.name} photoUrl={p.photoUrl} avatar={p.avatar} size={84} />
-      <span className="rivalry-hero-name">{p.name}</span>
-      <span className="sr-only">{plural(wins, "vitória", "vitórias")}</span>
-    </Link>
+      <Link href={`/jogadores/${p.id}`} className="rivalry-hero-side">
+        <Avatar name={p.name} photoUrl={p.photoUrl} avatar={p.avatar} size={84} />
+        <span className="rivalry-hero-name">{p.name}</span>
+        <span className="sr-only">{plural(wins, "vitória", "vitórias")}</span>
+      </Link>
+      {/* trocar este lado do confronto por outro jogador */}
+      <RivalrySwap
+        side={side}
+        current={p.id}
+        other={side === "a" ? b.id : a.id}
+        players={cards}
+      />
+    </div>
   );
 
   return (
