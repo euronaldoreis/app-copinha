@@ -28,11 +28,13 @@ function Player({
   placeholder,
   useTeams,
   big = false,
+  className = "",
 }: {
   entry: EntryView | undefined;
   placeholder: string;
   useTeams: boolean;
   big?: boolean;
+  className?: string;
 }) {
   if (!entry)
     return (
@@ -42,7 +44,7 @@ function Player({
       </div>
     );
   return (
-    <div className={`edition-tv-side ${big ? "is-big" : ""}`}>
+    <div className={`edition-tv-side ${big ? "is-big" : ""} ${className}`}>
       <span className="edition-tv-face">
         <Avatar
           name={entry.player.name}
@@ -253,28 +255,36 @@ export default async function EditionTvPage(
                 )}
               </section>
             ) : current ? (
+              // O jogo da vez no gramado, como o card "Próximo jogo" da home.
               <section
                 key={current.match.id}
-                className="edition-tv-now anim-pop"
+                className="edition-tv-arena anim-pop"
+                aria-label={`Jogando agora: jogo ${current.number}, ${current.label}`}
               >
-                <p className="edition-tv-label">
-                  Jogando agora · Jogo {two(current.number)} · {current.label}
-                </p>
-                <div className="edition-tv-versus">
-                  <Player
-                    entry={entryById.get(current.match.homeEntryId!)}
-                    placeholder=""
-                    useTeams={useTeams}
-                    big
-                  />
-                  <span className="edition-tv-vs">VS</span>
-                  <Player
-                    entry={entryById.get(current.match.awayEntryId!)}
-                    placeholder=""
-                    useTeams={useTeams}
-                    big
-                  />
+                <Player
+                  entry={entryById.get(current.match.homeEntryId!)}
+                  placeholder=""
+                  useTeams={useTeams}
+                  big
+                  className="slide-from-left"
+                />
+                <div className="edition-tv-center">
+                  <span className="edition-tv-pill">
+                    <span className="edition-tv-dot" aria-hidden="true" />
+                    Jogando agora
+                  </span>
+                  <span className="edition-tv-vs vs-pulse">VS</span>
+                  <span className="edition-tv-pill is-soft">
+                    Jogo {two(current.number)} · {current.label}
+                  </span>
                 </div>
+                <Player
+                  entry={entryById.get(current.match.awayEntryId!)}
+                  placeholder=""
+                  useTeams={useTeams}
+                  big
+                  className="slide-from-right"
+                />
               </section>
             ) : (
               <section className="edition-tv-now">

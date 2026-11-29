@@ -4272,6 +4272,115 @@ label:has(> input[type="date"]) {
       0 0 0 2px var(--color-night),
       0 0.35em 0 2px var(--color-night);
   }
+  /* Jogo da vez no gramado: o "Próximo jogo" da home, em tamanho de TV. */
+  .edition-tv-arena {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.6em;
+    min-height: 15em;
+    padding: 1.1em 1.2em 1.2em;
+    overflow: hidden;
+    border: 0.18em solid var(--color-night);
+    border-radius: 0.9em;
+    background-color: var(--color-pitch);
+    /* listras do gramado em em, para acompanhar o tamanho da tela */
+    background-image:
+      radial-gradient(
+        circle at 50% 50%,
+        transparent 4.6em,
+        rgb(255 255 255 / 0.5) 4.6em 4.8em,
+        transparent 4.8em
+      ),
+      linear-gradient(
+        90deg,
+        transparent calc(50% - 0.1em),
+        rgb(255 255 255 / 0.55) calc(50% - 0.1em) calc(50% + 0.1em),
+        transparent calc(50% + 0.1em)
+      ),
+      repeating-linear-gradient(90deg, rgb(0 0 0 / 0.09) 0 2.2em, transparent 2.2em 4.4em);
+    box-shadow:
+      inset 0 0 0 0.2em rgb(255 255 255 / 0.5),
+      0 0.35em 0 var(--color-night);
+  }
+  .edition-tv-arena .edition-tv-name {
+    text-shadow:
+      -0.08em 0 var(--color-night),
+      0.08em 0 var(--color-night),
+      0 -0.08em var(--color-night),
+      0 0.12em var(--color-night);
+  }
+  .edition-tv-arena .edition-tv-team {
+    padding: 0.15em 0.6em 0.15em 0.3em;
+    border-radius: 999px;
+    background: rgb(10 26 82 / 0.7);
+    color: #fff;
+    font-size: 1.05em;
+  }
+  .edition-tv-center {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35em;
+  }
+  .edition-tv-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25em 0.9em;
+    border-radius: 999px;
+    background: var(--color-night);
+    font-size: 0.95em;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .edition-tv-pill.is-soft {
+    background: rgb(10 26 82 / 0.7);
+    color: #dce6ff;
+    font-size: 0.8em;
+    letter-spacing: 0.04em;
+  }
+  .edition-tv-arena .edition-tv-vs {
+    font-size: 4.2em;
+    line-height: 1;
+    text-shadow:
+      -0.05em 0 var(--color-night),
+      0.05em 0 var(--color-night),
+      0 -0.05em var(--color-night),
+      0 0.09em var(--color-night);
+  }
+  /* celular: o gramado aperta, então cartões, nomes e selos diminuem */
+  @media (max-width: 600px) {
+    .edition-tv-arena {
+      min-height: 0;
+      gap: 0.3em;
+      padding: 0.9em 0.6em;
+    }
+    .edition-tv-arena .edition-tv-side.is-big .edition-tv-face > span:first-child:not(.lb-avatar),
+    .edition-tv-arena .edition-tv-side.is-big .edition-tv-face > .lb-avatar > span {
+      width: 4.4em !important;
+      height: 4.4em !important;
+    }
+    .edition-tv-arena .edition-tv-side.is-big .edition-tv-name {
+      font-size: 1.35em;
+    }
+    .edition-tv-arena .edition-tv-team {
+      font-size: 0.85em;
+    }
+    .edition-tv-arena .edition-tv-vs {
+      font-size: 2.8em;
+    }
+    .edition-tv-pill {
+      padding: 0.2em 0.6em;
+      font-size: 0.7em;
+      letter-spacing: 0.04em;
+    }
+    .edition-tv-pill.is-soft {
+      font-size: 0.65em;
+    }
+  }
   .edition-tv-now.is-champion {
     background:
       radial-gradient(ellipse 60% 70% at 50% 45%, rgb(255 200 61 / 0.35), transparent 70%),
