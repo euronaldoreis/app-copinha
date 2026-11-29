@@ -309,6 +309,19 @@ export const stadiumSfx = {
     band(v, 0, { attack: 0.3, hold: 0.4 * strength, release: 1.4, gain: 0.08 * strength, freq: 420, q: 0.9 });
     for (const f of [196, 233, 262]) tone(v, 0.05, 0.9 + 0.4 * strength, f, { type: "sawtooth", gain: 0.012 * strength, slideTo: f * 0.85 });
   },
+  /** Apito final do juiz: duas curtas e uma longa. */
+  whistle() {
+    const v = layer();
+    if (!v) return;
+    for (const [at, dur] of [
+      [0, 0.16],
+      [0.26, 0.16],
+      [0.52, 0.7],
+    ] as const) {
+      tone(v, at, dur, 2950, { type: "triangle", gain: 0.05 });
+      tone(v, at, dur, 3010, { type: "sine", gain: 0.03 });
+    }
+  },
   /** Buzina do caminhão: "fom-fom" (ou um toque curto). */
   horn(double = true) {
     const v = layer();
