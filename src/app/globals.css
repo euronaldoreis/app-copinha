@@ -4351,6 +4351,68 @@ label:has(> input[type="date"]) {
       0 -0.05em var(--color-night),
       0 0.09em var(--color-night);
   }
+  /* Gramado vivo: um brilho passa pelo campo e os cartões flutuam de leve. */
+  .edition-tv-arena {
+    position: relative;
+    isolation: isolate;
+  }
+  .edition-tv-arena::after,
+  .edition-tv-now.is-champion::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(255 255 255 / 0.16) 45%,
+      rgb(255 255 255 / 0.28) 50%,
+      rgb(255 255 255 / 0.16) 55%,
+      transparent 70%
+    );
+    transform: translateX(-100%);
+    animation: tv-sweep 7s ease-in-out infinite 1.2s;
+  }
+  .edition-tv-now.is-champion {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .edition-tv-now.is-champion::after {
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(255 216 94 / 0.25) 50%,
+      transparent 70%
+    );
+    animation-duration: 4.5s;
+  }
+  @keyframes tv-sweep {
+    0% {
+      transform: translateX(-100%);
+    }
+    35%,
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  .edition-tv-arena .edition-tv-face {
+    display: inline-block;
+    animation: tv-float 3.2s ease-in-out infinite alternate 1s;
+  }
+  .edition-tv-arena .slide-from-right .edition-tv-face {
+    animation-delay: 2.6s;
+  }
+  @keyframes tv-float {
+    from {
+      transform: translateY(0) rotate(-1.5deg);
+    }
+    to {
+      transform: translateY(-0.35em) rotate(1.5deg);
+    }
+  }
+
   /* celular: o gramado aperta, então cartões, nomes e selos diminuem */
   @media (max-width: 600px) {
     .edition-tv-arena {
@@ -4620,6 +4682,251 @@ label:has(> input[type="date"]) {
   }
   @media (prefers-reduced-motion: reduce) {
     .edition-tv-dot {
+      animation: none;
+    }
+  }
+
+  /* Vinheta de fim de jogo na TV (src/components/TvResultFlash.tsx). */
+  .tv-flash {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: rgb(4 10 40 / 0.72);
+    animation: tv-flash-bg 4.2s ease both;
+  }
+  /* raios de luz girando atrás do placar */
+  .tv-flash::before {
+    content: "";
+    position: absolute;
+    inset: -50%;
+    background: repeating-conic-gradient(
+      from 0deg,
+      rgb(255 200 61 / 0.1) 0deg 7deg,
+      transparent 7deg 20deg
+    );
+    /* os raios somem antes de chegar às bordas */
+    mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 38%);
+    animation: tv-rays 14s linear infinite;
+  }
+  @keyframes tv-flash-bg {
+    0% {
+      opacity: 0;
+    }
+    6%,
+    90% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes tv-rays {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .tv-flash-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5em;
+    min-width: min(46em, 92vw);
+    padding: 1.6em 2.6em 1.7em;
+    border: 0.2em solid var(--color-accent);
+    border-radius: 1.1em;
+    background:
+      radial-gradient(ellipse 60% 70% at 50% 45%, rgb(255 200 61 / 0.3), transparent 70%),
+      linear-gradient(180deg, #1f4cb8 0%, #102a73 100%);
+    box-shadow:
+      0 0 0 0.2em var(--color-night),
+      0 0.5em 0 0.2em var(--color-night),
+      0 0 3em rgb(255 200 61 / 0.45);
+    animation: tv-flash-card 4.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  @keyframes tv-flash-card {
+    0% {
+      opacity: 0;
+      transform: scale(0.4) rotate(-4deg);
+    }
+    9% {
+      opacity: 1;
+      transform: scale(1.08) rotate(1deg);
+    }
+    14% {
+      transform: scale(1) rotate(0);
+    }
+    88% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(0.92);
+    }
+  }
+  .tv-flash-kicker {
+    font-family: var(--font-pixel);
+    font-size: 3.2em;
+    line-height: 1;
+    color: var(--color-accent);
+    text-transform: uppercase;
+    text-shadow:
+      -0.06em 0 var(--color-night),
+      0.06em 0 var(--color-night),
+      0 -0.06em var(--color-night),
+      0 0.1em var(--color-night);
+    animation: tv-kicker 700ms ease-out both 250ms;
+  }
+  @keyframes tv-kicker {
+    0% {
+      opacity: 0;
+      letter-spacing: 0.6em;
+    }
+    100% {
+      opacity: 1;
+      letter-spacing: 0.04em;
+    }
+  }
+  .tv-flash-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.2em;
+    width: 100%;
+  }
+  .tv-flash-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15em;
+    min-width: 0;
+  }
+  .tv-flash-side.is-left {
+    align-items: flex-end;
+    text-align: right;
+    animation: tv-from-left 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both 350ms;
+  }
+  .tv-flash-side.is-right {
+    align-items: flex-start;
+    text-align: left;
+    animation: tv-from-right 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both 350ms;
+  }
+  @keyframes tv-from-left {
+    from {
+      opacity: 0;
+      transform: translateX(-2em);
+    }
+  }
+  @keyframes tv-from-right {
+    from {
+      opacity: 0;
+      transform: translateX(2em);
+    }
+  }
+  .tv-flash-name {
+    max-width: 100%;
+    overflow: hidden;
+    font-family: var(--font-pixel);
+    font-size: 2.7em;
+    line-height: 1.05;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-shadow: 0 0.1em 0 var(--color-night);
+  }
+  .tv-flash-team {
+    color: #bcd0ff;
+    font-size: 1.3em;
+    font-weight: 800;
+  }
+  .tv-flash-side.is-win .tv-flash-name {
+    color: var(--color-accent);
+    text-shadow:
+      0 0.1em 0 var(--color-night),
+      0 0 0.5em rgb(255 200 61 / 0.6);
+  }
+  .tv-flash-side.is-lose {
+    opacity: 0.55;
+  }
+  .tv-flash-score {
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+    font-family: var(--font-pixel);
+    font-size: 7em;
+    line-height: 1;
+    color: #fff;
+    text-shadow:
+      -0.04em 0 var(--color-night),
+      0.04em 0 var(--color-night),
+      0 -0.04em var(--color-night),
+      0 0.07em var(--color-night);
+  }
+  .tv-flash-score > span {
+    animation: tv-digit 520ms cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
+  }
+  .tv-flash-score > span:nth-child(1) {
+    animation-delay: 600ms;
+  }
+  .tv-flash-score > span:nth-child(2) {
+    animation-delay: 700ms;
+  }
+  .tv-flash-score > span:nth-child(3) {
+    animation-delay: 800ms;
+  }
+  @keyframes tv-digit {
+    from {
+      opacity: 0;
+      transform: scale(2.4);
+    }
+  }
+  .tv-flash-x {
+    font-size: 0.45em;
+    color: #bcd0ff;
+  }
+  .tv-flash-pens {
+    color: #dce6ff;
+    font-size: 1.2em;
+    font-weight: 900;
+  }
+  .tv-flash-label {
+    padding: 0.2em 0.9em;
+    border-radius: 999px;
+    background: var(--color-night);
+    color: #dce6ff;
+    font-size: 0.95em;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  @media (max-width: 600px) {
+    .tv-flash-card {
+      min-width: 0;
+      width: 92vw;
+      padding: 1em 0.8em;
+    }
+    .tv-flash-kicker {
+      font-size: 1.7em;
+    }
+    .tv-flash-name {
+      font-size: 1.2em;
+    }
+    .tv-flash-score {
+      font-size: 3.2em;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .edition-tv-arena::after,
+    .edition-tv-now.is-champion::after,
+    .edition-tv-arena .edition-tv-face,
+    .tv-flash::before,
+    .tv-flash-card,
+    .tv-flash-kicker,
+    .tv-flash-side,
+    .tv-flash-score > span {
       animation: none;
     }
   }

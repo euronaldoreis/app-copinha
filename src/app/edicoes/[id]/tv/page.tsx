@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { TeamShield } from "@/components/TeamShield";
+import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvShell } from "@/components/TvShell";
+import type { CSSProperties } from "react";
 import type { Match } from "@/db/schema";
 import { getData } from "@/lib/data";
 import { sourceLabel } from "@/lib/labels";
@@ -71,12 +73,15 @@ function MatchRow({
   useTeams,
   placeholder,
   fresh = false,
+  index = 0,
 }: {
   item: Seq;
   entryById: Map<number, EntryView>;
   useTeams: boolean;
   placeholder: (source: string | null) => string;
   fresh?: boolean;
+  /** Posição na lista, para a entrada em cascata. */
+  index?: number;
 }) {
   const m = item.match;
   const home = m.homeEntryId != null ? entryById.get(m.homeEntryId) : undefined;
@@ -92,7 +97,10 @@ function MatchRow({
     </span>
   );
   return (
-    <li className={`edition-tv-row ${fresh ? "anim-pop is-fresh" : ""}`}>
+    <li
+      className={`edition-tv-row ${fresh ? "anim-pop is-fresh" : "anim-row"}`}
+      style={{ "--i": index } as CSSProperties}
+    >
       <span className="edition-tv-row-tag">
         Jogo {two(item.number)} · {item.label}
       </span>
@@ -158,6 +166,25 @@ export default async function EditionTvPage(
       b.number - a.number,
   )[0];
 
+  // Vinheta de fim de jogo: o último placar lançado.
+  const flashSide = (entryId: number | null, score: number | null, pens: number | null) => {
+    const e = entryId != null ? entryById.get(entryId) : undefined;
+    return {
+      name: e?.player.name ?? "?",
+      team: useTeams ? (e?.team?.name ?? null) : null,
+      score: score ?? 0,
+      pens,
+    };
+  };
+  const flash: FlashResult | null = last
+    ? {
+        id: `${last.match.id}:${last.match.homeScore}:${last.match.awayScore}:${last.match.homePens}:${last.match.awayPens}`,
+        label: `Jogo ${two(last.number)} · ${last.label}`,
+        home: flashSide(last.match.homeEntryId, last.match.homeScore, last.match.homePens),
+        away: flashSide(last.match.awayEntryId, last.match.awayScore, last.match.awayPens),
+      }
+    : null;
+
   const champion = entries.find((e) => e.result === "campeao");
   const vice = entries.find((e) => e.result === "vice");
   const finished = edition.status === "encerrada" || champion != null;
@@ -194,7 +221,11 @@ export default async function EditionTvPage(
           {t.rows.map((r, i) => {
             const e = entryById.get(r.entryId)!;
             return (
-              <tr key={r.entryId} className={i < advancing ? "is-in" : ""}>
+              <tr
+                            key={r.entryId}
+                            className={`anim-row ${i < advancing ? "is-in" : ""}`}
+                            style={{ "--i": i } as CSSProperties}
+                          >
                 <td className="edition-tv-pos num">{i + 1}</td>
                 <td className="edition-tv-who">
                   <span>
@@ -229,6 +260,7 @@ export default async function EditionTvPage(
       exitHref={`/edicoes/${edition.id}`}
       live={!finished}
     >
+      <TvResultFlash result={flash} />
       {edition.status === "inscricoes" ? (
         <p className="choice-tv-event is-idle">
           A tabela aparece aqui assim que a edição começar.
@@ -317,9 +349,10 @@ export default async function EditionTvPage(
                 <section>
                   <h2 className="edition-tv-heading">Próximos</h2>
                   <ul>
-                    {upcoming.map((s) => (
+                    {upcoming.map((s, i) => (
                       <MatchRow
                         key={s.match.id}
+                        index={i}
                         item={s}
                         entryById={entryById}
                         useTeams={useTeams}
@@ -345,9 +378,10 @@ export default async function EditionTvPage(
                 <section className="edition-tv-table">
                   <h2 className="edition-tv-heading">Mata-mata</h2>
                   <ul>
-                    {knockout.map((s) => (
+                    {knockout.map((s, i) => (
                       <MatchRow
                         key={s.match.id}
+                        index={i}
                         item={s}
                         entryById={entryById}
                         useTeams={useTeams}
