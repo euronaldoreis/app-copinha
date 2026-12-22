@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import type { MatchForecast } from "@/lib/elo";
 import { Avatar } from "./Avatar";
+import { ChanceBar } from "./ChanceBar";
 import { CheckIcon, PencilIcon } from "./icons";
 import { ScoreDialog } from "./ScoreDialog";
 import type { MatchSide } from "./TeamShield";
@@ -26,6 +28,8 @@ export interface MatchCardProps {
   homePens: number | null;
   awayPens: number | null;
   admin: boolean;
+  /** Chance de cada um (jogo por jogar) e se deu zebra (jogo disputado). */
+  forecast: MatchForecast | null;
 }
 
 /** Tamanho do cartão do jogador nos confrontos. */
@@ -96,6 +100,9 @@ export function MatchCard(props: MatchCardProps) {
     ? homeScore - awayScore || (homePens ?? 0) - (awayPens ?? 0)
     : 0;
 
+  const upset = props.forecast?.upset ?? null;
+  const underdog = upset && (upset.side === "home" ? home : away);
+
   const number = String(props.number).padStart(2, "0");
 
   return (
@@ -104,7 +111,9 @@ export function MatchCard(props: MatchCardProps) {
         <span className="truncate">
           Jogo {number} · {props.label}
         </span>
-        {played ? (
+        {played && upset ? (
+          <span className="zebra-tag">Zebra</span>
+        ) : played ? (
           <span className="flex shrink-0 items-center gap-1 text-accent">
             <CheckIcon width={14} height={14} strokeWidth={3} />
             Concluída
@@ -151,6 +160,20 @@ export function MatchCard(props: MatchCardProps) {
             dimmed={homeAhead > 0}
           />
         </div>
+
+        {!played && home && away && props.forecast?.chance && (
+          <ChanceBar
+            chance={props.forecast.chance}
+            home={home.name}
+            away={away.name}
+            className="is-light mt-3"
+          />
+        )}
+        {played && upset && underdog && (
+          <p className="mt-2.5 text-center text-[13px] font-bold text-[#4a5f93]">
+            {underdog.name} tinha {upset.chance}% de chance
+          </p>
+        )}
 
         {editable && (
           <button

@@ -16,6 +16,8 @@ export interface FlashResult {
   label: string;
   home: FlashSide;
   away: FlashSide;
+  /** Zebra: de que lado venceu e a chance (%) que tinha antes do jogo. */
+  upset: { side: "home" | "away"; chance: number } | null;
 }
 
 /** Quanto tempo a vinheta fica na tela (ms); bate com a animação do CSS. */
@@ -48,7 +50,7 @@ export function TvResultFlash({ result }: { result: FlashResult | null }) {
   }, [result]);
 
   if (!shown) return null;
-  const { home, away } = shown;
+  const { home, away, upset } = shown;
   const diff = home.score - away.score || (home.pens ?? 0) - (away.pens ?? 0);
   const side = (s: FlashSide, win: boolean, lose: boolean, align: "left" | "right") => (
     <div className={`tv-flash-side is-${align} ${win ? "is-win" : ""} ${lose ? "is-lose" : ""}`}>
@@ -58,9 +60,9 @@ export function TvResultFlash({ result }: { result: FlashResult | null }) {
   );
 
   return (
-    <div className="tv-flash" role="status" aria-live="assertive">
+    <div className={`tv-flash ${upset ? "is-upset" : ""}`} role="status" aria-live="assertive">
       <div className="tv-flash-card">
-        <p className="tv-flash-kicker">Fim de jogo</p>
+        <p className="tv-flash-kicker">{upset ? "Deu zebra!" : "Fim de jogo"}</p>
         <div className="tv-flash-row">
           {side(home, diff > 0, diff < 0, "left")}
           <div className="tv-flash-score num">
@@ -73,6 +75,11 @@ export function TvResultFlash({ result }: { result: FlashResult | null }) {
         {home.pens != null && away.pens != null && (
           <p className="tv-flash-pens">
             Pênaltis {home.pens} x {away.pens}
+          </p>
+        )}
+        {upset && (
+          <p className="tv-flash-pens">
+            {(upset.side === "home" ? home : away).name} tinha {upset.chance}% de chance
           </p>
         )}
         <p className="tv-flash-label">{shown.label}</p>

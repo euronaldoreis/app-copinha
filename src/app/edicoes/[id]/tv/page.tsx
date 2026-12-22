@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
+import { ChanceBar } from "@/components/ChanceBar";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvShell } from "@/components/TvShell";
 import type { CSSProperties } from "react";
 import type { Match } from "@/db/schema";
 import { getData } from "@/lib/data";
+import { computeElo } from "@/lib/elo";
 import { sourceLabel } from "@/lib/labels";
 import { editionView, type EntryView } from "@/lib/services";
 import {
@@ -176,14 +178,26 @@ export default async function EditionTvPage(
       pens,
     };
   };
+  const elo = computeElo(data);
+  const upset = last ? elo.forecast(last.match.id)?.upset : null;
   const flash: FlashResult | null = last
     ? {
         id: `${last.match.id}:${last.match.homeScore}:${last.match.awayScore}:${last.match.homePens}:${last.match.awayPens}`,
         label: `Jogo ${two(last.number)} · ${last.label}`,
         home: flashSide(last.match.homeEntryId, last.match.homeScore, last.match.homePens),
         away: flashSide(last.match.awayEntryId, last.match.awayScore, last.match.awayPens),
+        upset: upset ?? null,
       }
     : null;
+
+  // Chance de cada um no jogo da vez.
+  const now = current && {
+    home: entryById.get(current.match.homeEntryId!)!,
+    away: entryById.get(current.match.awayEntryId!)!,
+  };
+  const chance =
+    now &&
+    elo.chance(now.home.playerId, now.away.playerId, current.match.stage !== "grupo");
 
   const champion = entries.find((e) => e.result === "campeao");
   const vice = entries.find((e) => e.result === "vice");
@@ -317,6 +331,14 @@ export default async function EditionTvPage(
                   big
                   className="slide-from-right"
                 />
+                {now && chance && (
+                  <ChanceBar
+                    chance={chance}
+                    home={now.home.player.name}
+                    away={now.away.player.name}
+                    className="is-tv"
+                  />
+                )}
               </section>
             ) : (
               <section className="edition-tv-now">

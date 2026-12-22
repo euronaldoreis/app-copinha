@@ -6,7 +6,7 @@ import { Arcade } from "@/components/Arcade";
 import { Avatar } from "@/components/Avatar";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Disclosure, Empty, Section } from "@/components/ui";
-import { PencilIcon, SwordsIcon, TrophyIcon } from "@/components/icons";
+import { ChevronIcon, PencilIcon, SwordsIcon, TrophyIcon } from "@/components/icons";
 import { Ball3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d";
 import { ProfileCard } from "@/components/ProfileCard";
 import { cardHighlight, TIER_LABELS, tierOf, type CardHighlight, type Tier } from "@/lib/tier";
@@ -20,6 +20,8 @@ import { getData } from "@/lib/data";
 import { formatDate, plural, resultLabel } from "@/lib/labels";
 import { sortEditions } from "@/lib/services";
 import { AttributeRadar } from "@/components/AttributeRadar";
+import { EloChart } from "@/components/EloChart";
+import { ELO_MIN_GAMES, ELO_START, FORM_GAMES, computeElo } from "@/lib/elo";
 import { ATTRIBUTES, computeAttributes } from "@/lib/attributes";
 import { computeHeadToHead, computeRanking, computeRecentGames, pct } from "@/lib/stats";
 
@@ -179,6 +181,17 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
   const tier = tierOf(stats.bestResult, stats.titles);
   const highlight = cardHighlight(tier, stats);
   const rivals = computeHeadToHead(data, player.id);
+  // Força: a atual, a posição entre quem já firmou e a evolução jogo a jogo.
+  const elo = computeElo(data);
+  const strength = elo.history(player.id);
+  const rating = elo.rating(player.id);
+  const form = elo.form(player.id);
+  const settled = ranking.filter((r) => r.played >= ELO_MIN_GAMES);
+  const place =
+    strength.length >= ELO_MIN_GAMES
+      ? 1 + settled.filter((r) => elo.rating(r.player.id) > rating).length
+      : null;
+  const nameById = new Map(data.players.map((p) => [p.id, p.name]));
   const recent = computeRecentGames(data, player.id, 5);
   const hasHistory = data.entries.some((e) => e.playerId === player.id);
 
@@ -368,6 +381,61 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
               </li>
             ))}
           </ol>
+        </Section>
+      )}
+
+      {strength.length > 0 && (
+        <Section
+          title="Força"
+          aside={
+            <Link href="/ranking?aba=forca" className="flex items-center gap-0.5">
+              Ver ranking
+              <ChevronIcon width={16} height={16} />
+            </Link>
+          }
+        >
+          <div className="card px-4 pb-3 pt-4">
+            <div className="elo-head">
+              <span className="num text-outline font-pixel text-[40px] leading-none text-accent">
+                {rating}
+              </span>
+              <dl className="elo-facts">
+                <div>
+                  <dt>Posição</dt>
+                  <dd className="num">{place ? `${place}º de ${settled.length}` : "–"}</dd>
+                </div>
+                <div>
+                  <dt>Últimos {Math.min(FORM_GAMES, strength.length)}</dt>
+                  <dd className={`num ${form > 0 ? "text-[#5be06b]" : form < 0 ? "text-[#ff8a80]" : ""}`}>
+                    {form > 0 ? "▲ " : form < 0 ? "▼ " : ""}
+                    {Math.abs(form)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Auge</dt>
+                  <dd className="num">
+                    {Math.round(Math.max(ELO_START, ...strength.map((g) => g.rating)))}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <EloChart
+              name={player.name}
+              start={ELO_START}
+              points={strength.map((g) => ({
+                id: g.matchId,
+                rating: Math.round(g.rating),
+                delta: Math.round(g.delta),
+                where: `${g.edition.name} · ${g.label}`,
+                game: `${g.myScore} x ${g.oppScore} ${nameById.get(g.opponentId) ?? "?"}`,
+              }))}
+            />
+            {place == null && (
+              <p className="pb-1 text-center text-[13px] font-bold text-muted">
+                Entra no ranking de força com {ELO_MIN_GAMES} jogos.
+              </p>
+            )}
+          </div>
         </Section>
       )}
 
