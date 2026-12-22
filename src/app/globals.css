@@ -673,6 +673,177 @@ fieldset label:has(input[type="radio"]:checked) {
   .profile-goals dt {
     color: var(--color-muted);
   }
+  /* Chance de vitória (src/components/ChanceBar.tsx): dourado x azul, empate no meio. */
+  .chance {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .chance-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+  }
+  .chance-side {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+  .chance-side.is-lead {
+    font-weight: 900;
+    color: #fff;
+  }
+  .chance-side.is-b {
+    text-align: right;
+  }
+  .chance-mid {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--color-muted);
+  }
+  .chance-bar {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    overflow: hidden;
+    border: 2px solid var(--color-night);
+    border-radius: 999px;
+    background: var(--color-night);
+  }
+  .chance-bar > span {
+    flex: 1 1 0;
+  }
+  .chance-bar > .is-a {
+    background: var(--color-accent);
+  }
+  .chance-bar > .is-d {
+    background: #8ea3cf;
+  }
+  .chance-bar > .is-b {
+    background: #4fb6ff;
+  }
+  .chance.is-light .chance-side,
+  .chance.is-light .chance-mid {
+    color: #4a5f93;
+  }
+  .chance.is-light .chance-side.is-lead {
+    color: #0e1f5c;
+  }
+  .chance.is-big .chance-side {
+    font-family: var(--font-pixel);
+    font-size: 28px;
+    font-weight: 400;
+    line-height: 1;
+  }
+  .chance.is-big .chance-bar {
+    height: 14px;
+  }
+  .chance.is-tv {
+    grid-column: 1 / -1;
+    gap: 0.3em;
+    padding: 0.45em 0.9em 0.6em;
+    border-radius: 0.7em;
+    background: rgb(10 26 82 / 0.92);
+  }
+  .chance.is-tv .chance-side {
+    font-family: var(--font-pixel);
+    font-size: 1.6em;
+    font-weight: 400;
+    line-height: 1;
+  }
+  .chance.is-tv .chance-mid {
+    font-size: 0.9em;
+  }
+  .chance.is-tv .chance-bar {
+    height: 0.8em;
+  }
+  .zebra-tag {
+    flex-shrink: 0;
+    padding: 1px 8px;
+    border: 2px solid var(--color-night);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--color-night);
+    font-size: 11px;
+  }
+
+  /* Força no perfil: número, fatos e a linha da evolução. */
+  .elo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .elo-facts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 8px;
+    max-width: 260px;
+  }
+  .elo-facts dt {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-muted);
+  }
+  .elo-facts dd {
+    font-size: 15px;
+    font-weight: 900;
+    white-space: nowrap;
+  }
+  .elo-chart {
+    margin-top: 12px;
+  }
+  .elo-chart svg:focus-visible {
+    outline: 3px solid var(--color-accent);
+    border-radius: 8px;
+  }
+  .elo-chart-tip {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-muted);
+  }
+  .elo-chart-tip b {
+    font-weight: 900;
+    color: #fff;
+  }
+  .elo-grid {
+    stroke: rgb(156 196 255 / 0.25);
+    stroke-width: 1;
+  }
+  .elo-grid.is-start {
+    stroke: rgb(156 196 255 / 0.5);
+    stroke-dasharray: 4 4;
+  }
+  .elo-tick {
+    fill: var(--color-muted);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .elo-cross {
+    stroke: rgb(255 255 255 / 0.5);
+    stroke-width: 1;
+  }
+  .elo-line {
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .elo-dot {
+    fill: var(--color-accent);
+    stroke: var(--color-surface);
+    stroke-width: 2;
+  }
+
   .match-card-h2h {
     margin-top: 6px;
     font-size: 12px;
@@ -2974,8 +3145,8 @@ fieldset label:has(input[type="radio"]:checked) {
 
   .metric-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
   .metric-tile {
     display: flex;

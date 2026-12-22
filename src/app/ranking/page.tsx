@@ -5,10 +5,12 @@ import { LeaderRow } from "@/components/Leaderboard";
 import { TeamShield } from "@/components/TeamShield";
 import {
   BallIcon,
+  BoltIcon,
   CalendarIcon,
   ChartIcon,
   StarIcon,
   SwordsIcon,
+  TrendIcon,
   TrophyIcon,
 } from "@/components/icons";
 import { currentPlayerId } from "@/lib/auth";
@@ -17,7 +19,8 @@ import { RankPodium } from "@/components/RankPodium";
 import { Empty, PageTitle } from "@/components/ui";
 import { getData } from "@/lib/data";
 import { plural, resultLabel } from "@/lib/labels";
-import type { RankFilter } from "@/lib/ranking";
+import { ELO_MIN_GAMES, FORM_GAMES, computeElo } from "@/lib/elo";
+import type { RankFilter, RankStats } from "@/lib/ranking";
 import {
   RANK_FILTERS,
   eligible,
@@ -28,7 +31,6 @@ import {
   computeRanking,
   computeRecords,
   computeTeamRanking,
-  type PlayerStats,
 } from "@/lib/stats";
 import { RankingList } from "@/components/RankingList";
 import { RecordsBoard } from "@/components/RecordsBoard";
@@ -59,12 +61,14 @@ const METRICS: Record<
   },
   gols: { short: "Gols", unit: ["gol", "gols"], icon: BallIcon },
   pontos: { short: "Pontos", unit: ["ponto", "pontos"], icon: ChartIcon },
+  forca: { short: "Força", unit: ["de força", "de força"], icon: BoltIcon },
+  fase: { short: "Fase", unit: ["de força", "de força"], icon: TrendIcon },
 };
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** Resumo embaixo do nome, conforme o critério. */
-function summary(filter: RankFilter, r: PlayerStats) {
+function summary(filter: RankFilter, r: RankStats) {
   switch (filter) {
     case "titulos":
       return [
@@ -82,6 +86,10 @@ function summary(filter: RankFilter, r: PlayerStats) {
         : "Estreante";
     case "gols":
       return `${plural(r.played, "jogo", "jogos")} · saldo ${signed(r.gd)}`;
+    case "forca":
+      return `${plural(r.played, "jogo", "jogos")} · fase ${signed(r.form)}`;
+    case "fase":
+      return `Força ${r.rating} · ${plural(r.played, "jogo", "jogos")}`;
     default:
       return `${r.wins}V ${r.draws}E ${r.losses}D · ${r.pct ?? 0}% · SG ${signed(r.gd)}`;
   }
@@ -92,6 +100,8 @@ const NOTES: Partial<Record<RankFilter, string>> = {
     "Vitória vale 3 pontos e empate 1. Desempate por aproveitamento, saldo e gols marcados. Jogo decidido nos pênaltis conta como empate.",
   vitorias: "Jogo decidido nos pênaltis conta como empate.",
   gols: "Gols marcados em todos os jogos, sem contar os pênaltis.",
+  forca: `Todos começam com 1000. Ganhar de alguém mais forte vale mais, e goleada pesa um pouco mais. Aparece para quem tem ${ELO_MIN_GAMES} jogos ou mais.`,
+  fase: `Quanto a força mudou nos últimos ${FORM_GAMES} jogos de cada um. Aparece para quem tem ${ELO_MIN_GAMES} jogos ou mais.`,
   titulos: "Desempate por finais, pódios, semifinais e participações.",
 };
 
@@ -106,7 +116,10 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
       : (rankFilter(wanted) ?? rankFilter("titulos")!);
   const view = filter ? "jogadores" : (wanted as "times" | "recordes");
   const [data, myId] = await Promise.all([getData(), currentPlayerId()]);
-  const ranking = computeRanking(data).filter((r) => r.participations > 0);
+  const elo = computeElo(data);
+  const ranking: RankStats[] = computeRanking(data)
+    .filter((r) => r.participations > 0)
+    .map((r) => ({ ...r, rating: elo.rating(r.player.id), form: elo.form(r.player.id) }));
 
   let header: ReactNode = null;
   let content: ReactNode;
@@ -165,6 +178,7 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
                 tier: tierOf(r.bestResult, r.titles),
                 sub: summary(filter.id, r),
                 value: v,
+                display: filter.id === "fase" ? signed(v) : undefined,
                 unit: v === 1 ? metric.unit[0] : metric.unit[1],
                 me: myId === r.player.id,
                 numbers: {
@@ -183,6 +197,7 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
                   gf: r.gf,
                   ga: r.ga,
                   gd: r.gd,
+                  rating: r.played >= ELO_MIN_GAMES ? r.rating : null,
                   best: r.bestResult ? resultLabel(r.bestResult) : null,
                 },
               };
@@ -193,7 +208,11 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
           )}
         </>
       ) : (
-        <Empty>Nenhum placar lançado ainda.</Empty>
+        <Empty>
+          {filter.minGames
+            ? `Aparece quando alguém completar ${filter.minGames} jogos.`
+            : "Nenhum placar lançado ainda."}
+        </Empty>
       );
     }
   } else if (view === "times") {

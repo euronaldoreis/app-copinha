@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { Avatar } from "@/components/Avatar";
+import { ChanceBar } from "@/components/ChanceBar";
 import { ShuffleIcon } from "@/components/icons";
 import { CountUp } from "@/components/RecordsBoard";
 import { RivalryShare } from "@/components/RivalryShare";
@@ -11,6 +12,7 @@ import { TeamShield } from "@/components/TeamShield";
 import { Disclosure, PageTitle, Section } from "@/components/ui";
 import type { Player } from "@/db/schema";
 import { getData } from "@/lib/data";
+import { computeElo } from "@/lib/elo";
 import { formatDate, plural } from "@/lib/labels";
 import { playerItems } from "@/lib/playerItems";
 import type { Rivalry, RivalryGame } from "@/lib/stats";
@@ -108,6 +110,8 @@ export default async function RivalryPage(props: Props) {
   if (!loaded) notFound();
   const { a, b, rivalry } = loaded;
   const cards = playerItems(data);
+  const elo = computeElo(data);
+  const chance = elo.chance(a.id, b.id, false);
   const { record, games, biggest, knockouts, finals } = rivalry;
   const total = record.played || 1;
   const share = (n: number) => `${(n / total) * 100}%`;
@@ -224,6 +228,21 @@ export default async function RivalryPage(props: Props) {
           <RivalryShare text={`${rivalrySummary(a, b, rivalry)} na Copinha dos Lixos!`} fileName={`confronto-${a.name}-${b.name}`} />
         </div>
       </section>
+
+      {chance && (
+        <Section title="Se jogassem hoje" reveal>
+          <div className="card px-4 py-4">
+            <div className="rivalry-compare-head">
+              <span>{a.name}</span>
+              <span className="is-b">{b.name}</span>
+            </div>
+            <ChanceBar chance={chance} home={a.name} away={b.name} className="is-big" />
+            <p className="mt-3 text-center text-[13px] font-bold text-muted">
+              Força {elo.rating(a.id)} x {elo.rating(b.id)}
+            </p>
+          </div>
+        </Section>
+      )}
 
       {record.played > 0 && (
         <>

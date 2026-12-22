@@ -100,6 +100,17 @@ export const SwapIcon = icon(
   </>,
 );
 
+/** Raio: força do jogador. */
+export const BoltIcon = icon(<path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12z" />);
+
+/** Seta subindo: a fase, quem vem melhorando. */
+export const TrendIcon = icon(
+  <>
+    <path d="m3 17 6-6 4 4 8-8" />
+    <path d="M15 7h6v6" />
+  </>,
+);
+
 export const LockIcon = icon(
   <>
     <rect x="4" y="10.5" width="16" height="10.5" rx="2.5" />

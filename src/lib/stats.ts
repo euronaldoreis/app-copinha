@@ -232,7 +232,7 @@ export interface Rivalry {
 }
 
 /** Ordem dos jogos dentro de uma edição: grupos, repescagem, mata-mata. */
-function matchOrder(m: Match, totalRounds: number) {
+export function matchOrder(m: Match, totalRounds: number) {
   if (m.stage === "grupo") return m.round;
   if (m.stage === "repescagem") return 1000;
   // o 3º lugar é jogado antes da final
@@ -240,7 +240,7 @@ function matchOrder(m: Match, totalRounds: number) {
   return 2000 + m.round * 10;
 }
 
-function stageName(m: Match, edition: Edition, totalRounds: number) {
+export function stageName(m: Match, edition: Edition, totalRounds: number) {
   if (m.stage === "repescagem") return "Repescagem";
   if (m.stage === "terceiro") return "Disputa de 3º lugar";
   if (m.stage === "mata") return roundLabel(m.round, totalRounds);

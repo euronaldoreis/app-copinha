@@ -50,7 +50,9 @@ import {
   type EditionView,
   type GroupDrawItem,
 } from "@/lib/services";
+import { computeElo, type Elo } from "@/lib/elo";
 import {
+  hasScore,
   knockoutRounds,
   playOrder,
   standingsByGroup,
@@ -114,6 +116,7 @@ function MatchList({
   totalRounds,
   numbers,
   label,
+  elo,
 }: {
   matches: Match[];
   view: EditionView;
@@ -123,8 +126,17 @@ function MatchList({
   numbers: Map<number, number>;
   /** Fase mostrada na faixa de cada cartão. */
   label: (m: Match) => string;
+  elo: Elo;
 }) {
   const entryById = new Map(view.entries.map((e) => [e.id, e]));
+  // Jogo disputado: a previsão de antes; por jogar: a de agora.
+  const forecast = (m: Match) => {
+    if (hasScore(m)) return elo.forecast(m.id) ?? null;
+    const home = m.homeEntryId != null ? entryById.get(m.homeEntryId) : null;
+    const away = m.awayEntryId != null ? entryById.get(m.awayEntryId) : null;
+    if (!home || !away) return null;
+    return { chance: elo.chance(home.playerId, away.playerId, m.stage !== "grupo"), upset: null };
+  };
   const side = (entryId: number | null): MatchSide | null => {
     const e = entryId != null ? entryById.get(entryId) : null;
     return e
@@ -167,6 +179,7 @@ function MatchList({
             homePens={m.homePens}
             awayPens={m.awayPens}
             admin={admin}
+            forecast={forecast(m)}
           />
         </div>
       ))}
@@ -182,9 +195,11 @@ function Tournament({
   view,
   admin,
   replay,
+  elo,
 }: {
   view: EditionView;
   admin: boolean;
+  elo: Elo;
   /** Sorteio dos grupos, para rever a animação (null = não há). */
   replay: GroupDrawItem[] | null;
 }) {
@@ -338,6 +353,7 @@ function Tournament({
                 admin={admin}
                 totalRounds={totalRounds}
                 numbers={numbers}
+                elo={elo}
                 label={stageLabel(s.label)}
               />
             </div>
@@ -394,6 +410,7 @@ function Tournament({
                 admin={admin}
                 totalRounds={totalRounds}
                 numbers={numbers}
+                elo={elo}
                 label={groupLabel}
               />
             </div>
@@ -609,6 +626,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
           view={view}
           admin={admin}
           replay={drawReplay(data, edition.id)}
+          elo={computeElo(data)}
         />
       )}
 

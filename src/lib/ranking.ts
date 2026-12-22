@@ -1,4 +1,5 @@
 // Filtros do ranking de jogadores: o que cada um mede e como ordena.
+import { ELO_MIN_GAMES } from "./elo";
 import { plural } from "./labels";
 import { sortByGames, type PlayerStats } from "./stats";
 
@@ -8,18 +9,28 @@ export type RankFilter =
   | "participacoes"
   | "vitorias"
   | "gols"
-  | "pontos";
+  | "pontos"
+  | "forca"
+  | "fase";
+
+/** Linha do ranking: as estatísticas, a força atual e a variação recente. */
+export interface RankStats extends PlayerStats {
+  rating: number;
+  form: number;
+}
 
 export interface RankFilterDef {
   id: RankFilter;
   /** Texto do botão de filtro. */
   label: string;
   /** Valor que o filtro mede. */
-  value: (r: PlayerStats) => number;
+  value: (r: RankStats) => number;
   /** Valor por extenso, como no pódio: "3 títulos". */
   describe: (n: number) => string;
   /** Mede jogos disputados: quem nunca jogou fica de fora. */
   needsGames: boolean;
+  /** Mínimo de jogos para entrar (a força só firma depois de alguns). */
+  minGames?: number;
 }
 
 export const RANK_FILTERS: RankFilterDef[] = [
@@ -65,13 +76,29 @@ export const RANK_FILTERS: RankFilterDef[] = [
     describe: (n) => plural(n, "ponto", "pontos"),
     needsGames: true,
   },
+  {
+    id: "forca",
+    label: "Força",
+    value: (r) => r.rating,
+    describe: (n) => `força ${n}`,
+    needsGames: true,
+    minGames: ELO_MIN_GAMES,
+  },
+  {
+    id: "fase",
+    label: "Melhor fase",
+    value: (r) => r.form,
+    describe: (n) => (n > 0 ? `+${n}` : String(n)),
+    needsGames: true,
+    minGames: ELO_MIN_GAMES,
+  },
 ];
 
 export function rankFilter(id: string | undefined): RankFilterDef | undefined {
   return RANK_FILTERS.find((f) => f.id === id);
 }
 
-type Row = { player: { name: string } } & Pick<
+type Row = { player: { name: string }; rating?: number; form?: number } & Pick<
   PlayerStats,
   | "titles"
   | "finals"
@@ -143,6 +170,15 @@ export function sortByFilter<T extends Row>(filter: RankFilter, rows: T[]): T[] 
       );
     case "pontos":
       return sortByGames(list);
+    case "forca":
+      return list.sort(
+        (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.played - a.played || byName(a, b),
+      );
+    case "fase":
+      return list.sort(
+        (a, b) =>
+          (b.form ?? 0) - (a.form ?? 0) || (b.rating ?? 0) - (a.rating ?? 0) || byName(a, b),
+      );
   }
 }
 
@@ -151,5 +187,5 @@ export function eligible<T extends Pick<PlayerStats, "played">>(
   def: RankFilterDef,
   rows: T[],
 ): T[] {
-  return def.needsGames ? rows.filter((r) => r.played > 0) : rows;
+  return def.needsGames ? rows.filter((r) => r.played >= (def.minGames ?? 1)) : rows;
 }

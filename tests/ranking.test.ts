@@ -80,7 +80,7 @@ describe("filtros do ranking", () => {
     expect(rankFilter("titulos")!.describe(3)).toBe("3 títulos");
     expect(rankFilter("finais")!.describe(2)).toBe("2 finais");
     expect(rankFilter("gols")!.describe(1)).toBe("1 gol");
-    expect(RANK_FILTERS.map((f) => f.id)).toHaveLength(6);
+    expect(RANK_FILTERS.map((f) => f.id)).toHaveLength(8);
     expect(rankFilter("nada")).toBeUndefined();
   });
 

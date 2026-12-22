@@ -22,6 +22,8 @@ export interface RankingNumbers {
   gf: number;
   ga: number;
   gd: number;
+  /** Força atual, ou null com poucos jogos. */
+  rating: number | null;
   best: string | null;
 }
 
@@ -33,6 +35,8 @@ export interface RankingRow {
   tier: string;
   sub: string;
   value: number;
+  /** Texto do valor, quando não é o número puro (ex.: "+38"). */
+  display?: string;
   unit: string;
   me: boolean;
   numbers: RankingNumbers;
@@ -105,6 +109,7 @@ function PlayerNumbers({ row, place, onClose }: { row: RankingRow; place: number
         </div>
         {n.played > 0 && (
           <p className="mt-3 text-center text-[12px] font-bold text-[#dbe7ff]">
+            {n.rating != null && `Força ${n.rating} · `}
             {(n.gf / n.played).toFixed(1).replace(".", ",")} gols por jogo · {(n.ga / n.played).toFixed(1).replace(".", ",")} sofridos
           </p>
         )}
@@ -131,7 +136,7 @@ export function RankingList({ rows }: { rows: RankingRow[] }) {
             media={<PlayerMedia name={r.name} photoUrl={r.photoUrl} avatar={r.avatar} tier={r.tier} />}
             name={r.name}
             sub={r.sub}
-            value={<span className="num">{r.value}</span>}
+            value={<span className="num">{r.display ?? r.value}</span>}
             unit={r.unit}
           />
         ))}

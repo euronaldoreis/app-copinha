@@ -2,12 +2,14 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Arcade } from "@/components/Arcade";
 import { Avatar } from "@/components/Avatar";
+import { ChanceBar } from "@/components/ChanceBar";
 import { ChevronIcon, SwordsIcon } from "@/components/icons";
 import { Empty, PageTitle, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import { currentPlayerId } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
+import { computeElo, type Elo } from "@/lib/elo";
 import { STATUS_LABELS, plural } from "@/lib/labels";
 import { allEditionViews, type EditionView } from "@/lib/services";
 import { computeRanking, computeRecords } from "@/lib/stats";
@@ -16,7 +18,7 @@ import { RecordsTeaser } from "@/components/RecordsTeaser";
 import { tierOf } from "@/lib/tier";
 
 /** Edição aberta: a "arena", com o próximo confronto, o progresso e o atalho para a tabela. */
-function LiveEdition({ view }: { view: EditionView }) {
+function LiveEdition({ view, elo }: { view: EditionView; elo: Elo }) {
   const { edition, entries, matches } = view;
   const byId = new Map(entries.map((e) => [e.id, e]));
   const played = matches.filter((m) => m.homeScore != null).length;
@@ -27,6 +29,8 @@ function LiveEdition({ view }: { view: EditionView }) {
   const next = upcoming[0];
   const home = next && byId.get(next.homeEntryId!);
   const away = next && byId.get(next.awayEntryId!);
+  const chance =
+    home && away && elo.chance(home.playerId, away.playerId, next.stage !== "grupo");
   const later = upcoming.slice(1, 3);
   const progress = matches.length
     ? Math.round((played / matches.length) * 100)
@@ -74,6 +78,10 @@ function LiveEdition({ view }: { view: EditionView }) {
             </span>
           </span>
         </div>
+      )}
+
+      {home && away && chance && (
+        <ChanceBar chance={chance} home={home.player.name} away={away.player.name} />
       )}
 
       {matches.length > 0 && (
@@ -180,7 +188,7 @@ export default async function HomePage() {
         </div>
       )}
 
-      {open && <LiveEdition view={open} />}
+      {open && <LiveEdition view={open} elo={computeElo(data)} />}
 
       {champions.length > 0 && (
         <Section title="Campeões" reveal>
