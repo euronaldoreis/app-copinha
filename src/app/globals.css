@@ -4015,6 +4015,206 @@ label:has(> input[type="date"]) {
   color: #5b3600;
 }
 
+/* Chave do mata-mata (src/components/KnockoutBracket.tsx). */
+.bk-scroll {
+  margin: 0 -16px;
+  padding: 4px 16px 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.bk {
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.bk-row {
+  display: flex;
+}
+.bk-cell {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 3px;
+}
+.bk-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 118px;
+  padding: 8px 5px 7px;
+  border: 2px solid var(--color-night);
+  border-radius: 14px;
+  background: #12307e;
+  box-shadow: 0 3px 0 var(--color-night);
+}
+.bk-card.is-final {
+  max-width: 128px;
+  border-color: var(--color-accent);
+  box-shadow:
+    0 0 0 2px var(--color-night),
+    0 4px 0 2px var(--color-night),
+    0 0 16px rgb(255 200 61 / 0.45);
+}
+.bk-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+.bk-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.bk-side.is-lose {
+  opacity: 0.45;
+}
+.bk-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bk-unknown {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--color-night);
+  border-radius: 10px;
+  background: #c5d0ea;
+  color: #4a6cb8;
+  font-family: var(--font-pixel);
+  font-size: 15px;
+}
+.bk-unknown.is-small {
+  font-size: 11px;
+}
+.bk-name.is-ph {
+  font-size: 10px;
+  font-weight: 800;
+  color: #9fb7ee;
+}
+.bk-score {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-pixel);
+  font-size: 21px;
+  line-height: 1;
+  color: #fff;
+}
+.bk-score .is-lose {
+  opacity: 0.45;
+}
+.bk-colon {
+  font-size: 0.7em;
+  color: #bcd0ff;
+}
+.bk-pending {
+  font-size: 10px;
+  font-weight: 800;
+  color: #9fb7ee;
+  white-space: nowrap;
+}
+.bk-pens {
+  margin-top: -2px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #bcd0ff;
+}
+.bk-bye {
+  display: block;
+}
+/* Linhas: cada jogo desce até o meio do par; do meio sai a linha do jogo seguinte. */
+.bk-link {
+  height: 26px;
+}
+.bk-link.is-flip {
+  transform: scaleY(-1);
+}
+.bk-link > .bk-row {
+  height: 50%;
+}
+.bk-arm,
+.bk-stem {
+  position: relative;
+  flex: 1 1 0;
+}
+.bk-arm::before,
+.bk-stem::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1.5px);
+  border-left: 3px solid var(--color-night);
+}
+.bk-arm::after {
+  content: "";
+  position: absolute;
+  bottom: -1.5px;
+  border-bottom: 3px solid var(--color-night);
+}
+.bk-arm.is-left::after {
+  left: calc(50% - 1.5px);
+  right: 0;
+}
+.bk-arm.is-right::after {
+  left: 0;
+  right: calc(50% - 1.5px);
+}
+/* folga: não há jogo, então não há linha desse lado */
+.bk-arm.is-empty::before,
+.bk-arm.is-empty::after {
+  display: none;
+}
+.bk-link > .bk-row:only-child {
+  height: 100%;
+}
+.bk-final-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.bk-trophy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 14px;
+  filter: drop-shadow(0 3px 0 var(--color-night));
+}
+.bk-champion {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-pixel);
+  font-size: 15px;
+  color: var(--color-accent);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.bk-caption {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--color-muted);
+}
+.st-switch button svg {
+  flex-shrink: 0;
+}
+
 /* Escudos dos times (Admin -> Times) */
 .team-badge-button {
   position: relative;
