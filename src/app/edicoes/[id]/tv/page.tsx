@@ -337,6 +337,7 @@ export default async function EditionTvPage(
                     home={now.home.player.name}
                     away={now.away.player.name}
                     className="is-tv"
+                    info={false}
                   />
                 )}
               </section>

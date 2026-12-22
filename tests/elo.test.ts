@@ -79,7 +79,16 @@ describe("chance de vitória", () => {
     const c = elo.chance(1, 2, true)!;
     expect(c.home).toBeGreaterThan(60);
     // dos dois lados, a mesma conta
-    expect(elo.chance(2, 1, true)).toEqual({ home: c.away, draw: 0, away: c.home });
+    expect(elo.chance(2, 1, true)).toMatchObject({ home: c.away, draw: 0, away: c.home });
+  });
+
+  it("diz de onde saiu: a força de cada um e o peso do retrospecto", () => {
+    const elo = computeElo(make([...wins(6), [1, 3, 1, 1]]));
+    const { basis } = elo.chance(1, 2, false)!;
+    expect(basis).toMatchObject({ home: elo.rating(1), away: elo.rating(2) });
+    expect(basis.h2h).toBeGreaterThan(0); // 6 vitórias seguidas ajudam
+    // dois que nunca se enfrentaram: só a força conta
+    expect(elo.chance(2, 3, false)!.basis.h2h).toBe(0);
   });
 
   it("zebra: só quando o azarão vence e os dois já têm jogos suficientes", () => {

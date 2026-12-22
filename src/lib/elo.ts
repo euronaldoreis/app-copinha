@@ -15,7 +15,7 @@ export const ELO_MIN_GAMES = 5;
 /** "Fase": a variação da força nos últimos jogos. */
 export const FORM_GAMES = 10;
 /** Zebra: quem venceu tinha até esta chance (sem contar o empate). */
-const UPSET_MAX = 0.35;
+export const UPSET_MAX = 0.35;
 /** O retrospecto entre os dois desloca a diferença de força até este tanto. */
 const H2H_MAX = 100;
 
@@ -24,6 +24,17 @@ export interface Chance {
   home: number;
   draw: number;
   away: number;
+}
+
+/** A previsão de um jogo e do que ela saiu, para explicar a conta. */
+export interface Forecast extends Chance {
+  basis: {
+    /** Força de cada lado antes do jogo. */
+    home: number;
+    away: number;
+    /** Ajuste do retrospecto entre os dois: positivo ajuda o mandante. */
+    h2h: number;
+  };
 }
 
 export interface EloPoint {
@@ -40,7 +51,7 @@ export interface EloPoint {
 
 export interface MatchForecast {
   /** Chances antes do jogo. */
-  chance: Chance | null;
+  chance: Forecast | null;
   /** Zebra: de que lado venceu e a chance que tinha antes. */
   upset: { side: "home" | "away"; chance: number } | null;
 }
@@ -55,7 +66,7 @@ export interface Elo {
   /** Como estava a previsão de um jogo já disputado. */
   forecast: (matchId: number) => MatchForecast | undefined;
   /** Chance de cada um se jogassem agora (null se nenhum dos dois já jogou). */
-  chance: (homeId: number, awayId: number, knockout: boolean) => Chance | null;
+  chance: (homeId: number, awayId: number, knockout: boolean) => Forecast | null;
 }
 
 /** Resultado esperado (0 a 1) de quem está `diff` pontos na frente. */
@@ -143,10 +154,17 @@ export function computeElo(data: AllData): Elo {
 
   const expectedFor = (a: number, b: number) =>
     expected(rating(a) - rating(b) + pairShift(a, b));
-  const chance = (a: number, b: number, knockout: boolean) =>
+  const chance = (a: number, b: number, knockout: boolean): Forecast | null =>
     played(a) + played(b) === 0
       ? null
-      : toChance(expectedFor(a, b), Math.min(0.5, draws / evenGames), knockout);
+      : {
+          ...toChance(expectedFor(a, b), Math.min(0.5, draws / evenGames), knockout),
+          basis: {
+            home: Math.round(rating(a)),
+            away: Math.round(rating(b)),
+            h2h: Math.round(pairShift(a, b)),
+          },
+        };
 
   for (const { m, edition, homeId, awayId, totalRounds } of games) {
     const knockout = m.stage !== "grupo";
