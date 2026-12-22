@@ -14,6 +14,8 @@ import { Tabs, type TabItem } from "@/components/Tabs";
 import { MatchCard, type MatchSide } from "@/components/MatchCard";
 import { StandingsTable } from "@/components/StandingsTable";
 import { StandingsToggle } from "@/components/StandingsToggle";
+import { KnockoutBracket } from "@/components/KnockoutBracket";
+import { KnockoutViews } from "@/components/KnockoutViews";
 import {
   PeopleIcon,
   SettingsIcon,
@@ -303,13 +305,8 @@ function Tournament({
   }
 
   if (stages.length > 0) {
-    tabs.push({
-      id: "mata",
-      label: "Mata-mata",
-      icon: <TrophyIcon width={18} height={18} />,
-      content: (
-        <>
-          {stages.map((s) => (
+    const stageList = (list: typeof stages) =>
+      list.map((s) => (
             <div key={s.label} className="mt-5 first:mt-0">
               <SubHeading>{s.label}</SubHeading>
               {s.label === "Repescagem" && (
@@ -344,8 +341,34 @@ function Tournament({
                 label={stageLabel(s.label)}
               />
             </div>
-          ))}
-        </>
+          ));
+    const hasBracket = knockout.some((m) => m.stage === "mata");
+    tabs.push({
+      id: "mata",
+      label: "Mata-mata",
+      icon: <TrophyIcon width={18} height={18} />,
+      content: hasBracket ? (
+        <KnockoutViews
+          list={stageList(stages)}
+          bracket={
+            <>
+              {/* a repescagem não entra na árvore: fica em lista, em cima */}
+              {stageList(stages.filter((s) => s.label === "Repescagem"))}
+              {stages.some((s) => s.label === "Repescagem") && (
+                <SubHeading>Chave</SubHeading>
+              )}
+              <KnockoutBracket
+                matches={knockout.filter((m) => m.stage !== "repescagem")}
+                entries={entryById}
+                totalRounds={totalRounds}
+                numbers={numbers}
+                format={edition.format}
+              />
+            </>
+          }
+        />
+      ) : (
+        <>{stageList(stages)}</>
       ),
     });
   }
