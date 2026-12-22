@@ -699,9 +699,36 @@ fieldset label:has(input[type="radio"]:checked) {
     text-align: right;
   }
   .chance-mid {
+    display: inline-flex;
+    align-items: center;
     font-size: 12px;
     font-weight: 800;
     color: var(--color-muted);
+  }
+  /* "i" da explicação: desenho pequeno, área de toque de 40px. */
+  .chance-info {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    margin-left: 6px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .chance-info::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+  .chance-info:hover {
+    color: var(--color-accent);
+  }
+  .chance.is-light .chance-info:hover {
+    color: #0e1f5c;
   }
   .chance-bar {
     display: flex;
@@ -2146,6 +2173,74 @@ fieldset label:has(input[type="radio"]:checked) {
   max-width: 440px;
   padding: 24px;
   animation: reveal 0.25s steps(3, jump-end) both;
+}
+
+/* Janela que explica a previsão (src/components/ChanceInfo.tsx). */
+.chance-window {
+  max-height: min(86dvh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 18px;
+}
+.chance-basis {
+  margin-top: 14px;
+  padding: 4px 14px;
+  border: 2px solid var(--color-night);
+  border-radius: 12px;
+  background: rgb(10 26 82 / 0.55);
+}
+.chance-basis table {
+  width: 100%;
+  table-layout: fixed;
+}
+.chance-basis th,
+.chance-basis td {
+  padding: 5px 0;
+  font-size: 15px;
+  font-weight: 900;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.chance-basis th:first-child {
+  width: 46%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chance-basis thead th {
+  padding-bottom: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.chance-basis td:last-child {
+  color: var(--color-accent);
+}
+.chance-basis p {
+  margin-top: 4px;
+  padding: 7px 0 5px;
+  border-top: 1px solid rgb(156 196 255 / 0.2);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.chance-basis p b {
+  color: #fff;
+}
+.chance-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.chance-steps b {
+  font-weight: 900;
+  color: #fff;
 }
 
 /* Janela de trocar o jogador do confronto (src/components/RivalrySwap.tsx). */
