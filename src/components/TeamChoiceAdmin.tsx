@@ -6,6 +6,7 @@ import {
   addTeamPickAction,
   banTeamAction,
   drawChoiceGroupsAction,
+  redoTeamDrawAction,
   redrawFromBansAction,
   drawChoiceTeamsAction,
   removeTeamChoiceAction,
@@ -69,6 +70,7 @@ export function TeamChoiceAdmin({
   previousName,
   withGroups,
   locked,
+  canRedo,
   players,
   choices,
   knownTeams,
@@ -80,6 +82,8 @@ export function TeamChoiceAdmin({
   withGroups: boolean;
   /** A tabela já foi gerada: só dá para ver, não mudar. */
   locked: boolean;
+  /** Com a tabela gerada e sem placar, ainda dá para refazer o sorteio. */
+  canRedo: boolean;
   /** Já na ordem da vez. */
   players: ChoicePlayer[];
   choices: ChoiceRow[];
@@ -180,6 +184,19 @@ export function TeamChoiceAdmin({
       danger: true,
     });
     if (ok) act(() => resetTeamDrawAction(editionId));
+  };
+
+  // Com a tabela gerada: embaralha os times na hora, sem mexer nos jogos.
+  const redoDraw = async () => {
+    const ok = await ask({
+      title: "Refazer sorteio",
+      message: `Sortear de novo os times de todos os jogadores? ${withGroups ? "Grupos e jogos continuam" : "Os jogos continuam"} como estão. A TV revela o novo sorteio.`,
+      confirmLabel: "Refazer",
+      danger: true,
+    });
+    if (!ok) return;
+    setShowDraws(false);
+    act(() => redoTeamDrawAction(editionId), () => setMissing([]));
   };
 
   // Os times sorteados só aparecem aqui quando o admin pede, para não estragar
@@ -418,6 +435,11 @@ export function TeamChoiceAdmin({
           {state.draws.length > 0 && !locked && (
             <button type="button" className="btn btn-danger" onClick={resetDraw} disabled={pending}>
               Refazer sorteio
+            </button>
+          )}
+          {state.phase === "concluida" && locked && canRedo && (
+            <button type="button" className="btn btn-danger" onClick={redoDraw} disabled={pending}>
+              {pending ? "Sorteando..." : "Refazer sorteio"}
             </button>
           )}
           {error && (

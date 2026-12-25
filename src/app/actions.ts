@@ -304,6 +304,17 @@ export async function resetTeamDrawAction(editionId: number) {
   return run(() => svc.resetTeamDraw(getDb(), editionId));
 }
 
+/** Refaz o sorteio dos times com a tabela já gerada (antes do 1º placar). */
+export async function redoTeamDrawAction(
+  editionId: number,
+): Promise<{ error?: string; draw?: svc.DrawAssignment[]; onTv?: boolean }> {
+  let result: Awaited<ReturnType<typeof svc.redoTeamDraw>> | null = null;
+  const state = await run(async () => {
+    result = await svc.redoTeamDraw(getDb(), editionId);
+  });
+  return state?.error ? { error: state.error } : (result ?? {});
+}
+
 /** Time do participante e, nas edições de registro histórico, a colocação. */
 export async function saveEntryAction(_prev: ActionState, fd: FormData) {
   return run(async () => {

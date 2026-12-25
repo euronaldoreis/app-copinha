@@ -51,6 +51,7 @@ export default async function TeamChoicePage(
           previousName={previousName}
           withGroups={edition.format === "grupos"}
           locked={locked}
+          canRedo={edition.status === "andamento" && !loaded.started}
           players={players}
           choices={choices}
           knownTeams={knownTeams}

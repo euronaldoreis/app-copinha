@@ -8,6 +8,7 @@ import {
   setTeamPoolAction,
   updateEditionAction,
 } from "@/app/actions";
+import { DrawPanel } from "@/components/DrawPanel";
 import { EntryControls } from "@/components/EntryControls";
 import { FormatFields } from "@/components/FormatFields";
 import { GroupsEditor } from "@/components/GroupsEditor";
@@ -148,6 +149,17 @@ export default async function EditionSettingsPage(
                   </li>
                 ))}
               </ul>
+              {edition.status === "andamento" && entries.length > 1 && (
+                <div className="flex flex-col items-start gap-2 border-t border-white/15 pt-3">
+                  {matches.some((m) => m.homeScore != null) ? (
+                    <p className="text-body text-muted">
+                      Já tem placar lançado, então o sorteio dos times não pode mais ser refeito.
+                    </p>
+                  ) : (
+                    <DrawPanel editionId={edition.id} hasTeams redo />
+                  )}
+                </div>
+              )}
             </div>
           </Disclosure>
         )}

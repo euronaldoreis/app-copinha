@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { drawTeamsAction } from "@/app/actions";
+import { drawTeamsAction, redoTeamDrawAction } from "@/app/actions";
 import { Arcade } from "./Arcade";
 import { useConfirm } from "./ConfirmDialog";
 import type { DrawAssignment } from "@/lib/services";
@@ -14,13 +15,18 @@ import { ShuffleIcon } from "./icons";
 export function DrawPanel({
   editionId,
   hasTeams,
+  redo = false,
 }: {
   editionId: number;
   hasTeams: boolean;
+  /** Tabela já gerada: embaralha os times sem mexer em grupos e jogos. */
+  redo?: boolean;
 }) {
   const [draw, setDraw] = useState<DrawAssignment[] | null>(null);
   const [step, setStep] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  // Sorteio que veio da escolha dos times: quem revela é a TV dela.
+  const [onTv, setOnTv] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [ask, dialog] = useConfirm();
@@ -29,17 +35,24 @@ export function DrawPanel({
     if (
       hasTeams &&
       !(await ask({
-        message: "Sortear de novo? Os times atuais serão trocados.",
+        message: redo
+          ? "Sortear de novo os times de todos os participantes? Grupos e jogos continuam como estão."
+          : "Sortear de novo? Os times atuais serão trocados.",
         confirmLabel: "Sortear de novo",
         danger: true,
       }))
     )
       return;
     setError(null);
+    setOnTv(false);
     startTransition(async () => {
-      const result = await drawTeamsAction(editionId);
+      const result = await (redo ? redoTeamDrawAction(editionId) : drawTeamsAction(editionId));
       if (result.error || !result.draw) {
         setError(result.error ?? "Não foi possível sortear.");
+        return;
+      }
+      if ("onTv" in result && result.onTv) {
+        setOnTv(true);
         return;
       }
       setStep(0);
@@ -56,11 +69,21 @@ export function DrawPanel({
       {dialog}
       <button type="button" className="btn" onClick={start} disabled={pending}>
         <ShuffleIcon width={18} height={18} />
-        {pending ? "Sorteando..." : hasTeams ? "Sortear de novo" : "Sortear times"}
+        {pending ? "Sorteando..." : redo ? "Refazer sorteio" : hasTeams ? "Sortear de novo" : "Sortear times"}
       </button>
       {error && (
         <p role="alert" className="basis-full text-body text-danger">
           {error}
+        </p>
+      )}
+
+      {onTv && (
+        <p role="status" className="basis-full text-body text-muted">
+          Times sorteados de novo.{" "}
+          <Link href={`/edicoes/${editionId}/escolha/tv`} target="_blank" className="text-accent underline">
+            A TV do sorteio
+          </Link>{" "}
+          revela um por um, se já estiver aberta.
         </p>
       )}
 

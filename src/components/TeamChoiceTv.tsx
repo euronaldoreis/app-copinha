@@ -132,6 +132,29 @@ export function TeamChoiceTv({
     setResting(true);
     setTimeout(() => setResting(false), REST_MS);
   };
+  // Sorteio dos grupos: espera os times serem revelados, roda no estádio e
+  // termina no quadro dos grupos. Se a TV abrir com tudo pronto, vai direto
+  // para o quadro, sem repetir a animação.
+  const [groupStage, setGroupStage] = useState<"wait" | "play" | "show">(
+    groups && state.draws.length > 0 ? "show" : "wait",
+  );
+  // Sorteio refeito com a tabela já gerada: vêm os mesmos times com registros
+  // novos, então a TV revela tudo outra vez. Os grupos não mudaram e voltam
+  // direto para o quadro, sem repetir o sorteio deles.
+  const firstId = reveals[0]?.id ?? null;
+  const [runId, setRunId] = useState(firstId);
+  const [keepGroups, setKeepGroups] = useState(false);
+  if (firstId !== runId) {
+    setRunId(firstId);
+    if (runId != null && firstId != null) {
+      setShown(0);
+      setInRun(false);
+      if (groups != null) {
+        setKeepGroups(true);
+        setGroupStage("wait");
+      }
+    }
+  }
   useEffect(() => {
     // sorteio refeito no celular: volta junto
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -143,15 +166,16 @@ export function TeamChoiceTv({
   const shownFirst = shownDraws.filter((d) => d.kind === "sorteio").length;
   const drawPhase = state.phase === "sorteio" || state.phase === "concluida";
   const shownTeams = new Set(shownDraws.map((d) => foldTeam(d.team)));
-  const inUrn = state.remaining.filter((t) => !shownTeams.has(foldTeam(t)));
+  // Depois de uma troca, o sorteio refeito leva o banido que entrou no lugar:
+  // com tudo sorteado, a urna é o que saiu e ainda não apareceu (em ordem
+  // alfabética, para não entregar a ordem).
+  const inUrn = (
+    state.phase === "concluida"
+      ? state.draws.map((d) => d.team).sort((a, b) => a.localeCompare(b, "pt-BR"))
+      : state.remaining
+  ).filter((t) => !shownTeams.has(foldTeam(t)));
   const allShown = state.phase === "concluida" && shown >= reveals.length;
 
-  // Sorteio dos grupos: espera os times serem revelados, roda no estádio e
-  // termina no quadro dos grupos. Se a TV abrir com tudo pronto, vai direto
-  // para o quadro, sem repetir a animação.
-  const [groupStage, setGroupStage] = useState<"wait" | "play" | "show">(
-    groups && state.draws.length > 0 ? "show" : "wait",
-  );
   // Só importa se os grupos existem: a lista chega nova a cada atualização da
   // TV e, se fosse dependência, a espera recomeçaria sem nunca terminar.
   const hasGroups = groups != null;
@@ -160,12 +184,16 @@ export function TeamChoiceTv({
       // tabela desfeita no celular: volta a esperar
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setGroupStage("wait");
+      setKeepGroups(false);
       return;
     }
     if (groupStage !== "wait" || !allShown) return;
-    const go = setTimeout(() => setGroupStage("play"), GROUPS_PAUSE_MS);
+    const go = setTimeout(
+      () => setGroupStage(keepGroups ? "show" : "play"),
+      GROUPS_PAUSE_MS,
+    );
     return () => clearTimeout(go);
-  }, [hasGroups, groupStage, allShown]);
+  }, [hasGroups, groupStage, allShown, keepGroups]);
   // O quadro dos grupos só aparece quando o admin toca em "Ver grupos" no fim
   // do sorteio; até lá, a TV fica no estádio.
   const groupsShown = groupStage === "show" && groups != null;
@@ -276,7 +304,7 @@ export function TeamChoiceTv({
             </p>
           ) : allShown ? (
             <p className="choice-tv-event">
-              {withGroups
+              {withGroups && !keepGroups
                 ? "Todos os times sorteados! Agora, os grupos…"
                 : "Todos os times sorteados!"}
             </p>

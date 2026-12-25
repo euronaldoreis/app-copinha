@@ -33,6 +33,8 @@ export async function loadChoice(id: string) {
   ].sort((a, b) => a.localeCompare(b, "pt-BR"));
   return {
     edition: view.edition,
+    /** Já tem placar: o sorteio não pode mais ser refeito. */
+    started: view.matches.some((m) => m.homeScore != null),
     /** Sorteio dos grupos, depois que a tabela foi gerada (null antes). */
     groups: drawReplay(data, view.edition.id),
     previousName: previous?.name ?? null,

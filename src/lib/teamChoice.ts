@@ -65,7 +65,7 @@ export interface ChoiceState {
   teamOf: Map<number, string>;
   /**
    * Banidos que ainda podem ir para uma troca, do último banido para o
-   * primeiro (sem os que já foram usados numa troca).
+   * primeiro (sem os que já foram para alguém).
    */
   redrawPool: string[];
   picksTotal: number;
@@ -95,7 +95,8 @@ export function choiceState(playerIds: number[], rows: ChoiceRow[]): ChoiceState
   const teamOf = new Map<number, string>();
   for (const r of [...draws, ...redraws].sort((a, b) => a.id - b.id))
     teamOf.set(r.playerId, r.team);
-  const usedInRedraw = new Set(redraws.map((r) => foldTeam(r.team)));
+  // Banido que já foi para alguém, numa troca ou num sorteio refeito depois dela.
+  const usedBans = new Set([...draws, ...redraws].map((r) => foldTeam(r.team)));
   const picksTotal = playerIds.length * PICKS_PER_PLAYER;
   const bansTotal = playerIds.length * BANS_PER_PLAYER;
   const bannedBy = new Map(bans.map((b) => [foldTeam(b.team), b.playerId]));
@@ -130,7 +131,7 @@ export function choiceState(playerIds: number[], rows: ChoiceRow[]): ChoiceState
     redrawPool: [...bans]
       .reverse()
       .map((b) => b.team)
-      .filter((t) => !usedInRedraw.has(foldTeam(t))),
+      .filter((t) => !usedBans.has(foldTeam(t))),
     picksTotal,
     bansTotal,
     remaining,

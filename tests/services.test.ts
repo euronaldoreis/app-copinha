@@ -45,6 +45,7 @@ import {
   resetTeamChoices,
   drawRemainingTeams,
   resetTeamDraw,
+  redoTeamDraw,
   redrawFromBans,
   choiceTurnOrder,
   drawChoiceTeams,
@@ -1511,6 +1512,78 @@ describe("escolha dos times (citar e banir)", () => {
     const after = await view(id);
     expect(after.entries.find((e) => e.playerId === a)?.team?.name).toBe("Gibraltar");
     expect(after.matches.map((m) => [m.id, m.homeEntryId, m.awayEntryId])).toEqual(matchesBefore);
+  });
+
+  it("refaz o sorteio com a tabela gerada: embaralha os times, sem mexer nos jogos", async () => {
+    const edition = await createEdition(db, {
+      ...baseEdition,
+      name: "Copinha do sorteio refeito",
+      number: 74,
+      config: { ...baseEdition.config, format: "liga", groupsCount: 0, qualifiers: 0 },
+      playerIds: playerIds.slice(0, 3),
+    });
+    const id = edition.id;
+    const [a, b, c] = choiceTurnOrder(await loadAll(db), id).order;
+    const state = async () => choiceState([a, b, c], await listTeamChoices(db, id));
+    for (const [pid, teams] of [[a, ["Íbis", "Tabajara"]], [b, ["Bangu", "Olaria"]], [c, ["Andorra", "Gibraltar"]]] as const)
+      for (const t of teams) await addTeamPick(db, id, pid, t);
+    await banTeam(db, id, a, "Tabajara");
+    await banTeam(db, id, b, "Olaria");
+    await banTeam(db, id, c, "Gibraltar");
+    await drawRemainingTeams(db, id);
+    // Antes da tabela, o caminho é o Refazer sorteio de sempre.
+    await expect(redoTeamDraw(db, id)).rejects.toThrow(/em andamento/);
+    await startEdition(db, id);
+    // Uma troca: o time que não tem no jogo não pode voltar no sorteio refeito.
+    const missing = (await state()).teamOf.get(a)!;
+    await redrawFromBans(db, id, [a]);
+    const snapshot = async () => {
+      const v = await view(id);
+      return {
+        teams: new Map(v.entries.map((e) => [e.playerId, e.team!.name])),
+        matches: v.matches.map((m) => [m.id, m.homeEntryId, m.awayEntryId]),
+      };
+    };
+    const before = await snapshot();
+    const oldIds = (await state()).draws.map((d) => d.id);
+
+    const { draw, onTv } = await redoTeamDraw(db, id);
+    const after = await snapshot();
+    expect(onTv).toBe(true);
+    expect(draw).toHaveLength(3);
+    expect([...after.teams.values()].sort()).toEqual([...before.teams.values()].sort());
+    expect([...after.teams.values()]).not.toContain(missing);
+    expect(after.teams).not.toEqual(before.teams); // alguém mudou de time
+    expect(after.matches).toEqual(before.matches);
+    // A TV vê um sorteio novo, completo, e o banido que entrou não sobra na lista.
+    const st = await state();
+    expect(st.phase).toBe("concluida");
+    expect(st.redraws).toHaveLength(0);
+    expect(st.draws.every((d) => !oldIds.includes(d.id))).toBe(true);
+    expect(st.teamOf).toEqual(after.teams);
+    expect(st.redrawPool).toEqual(["Olaria", "Tabajara"]);
+
+    // Depois do primeiro placar, não dá mais.
+    await saveMatchResult(db, before.matches[0][0]!, { homeScore: 1, awayScore: 0 });
+    await expect(redoTeamDraw(db, id)).rejects.toThrow(/Já tem placar/);
+  });
+
+  it("refaz também o sorteio feito pela lista, sem passar pela TV", async () => {
+    const edition = await createEdition(db, {
+      ...baseEdition,
+      name: "Copinha da lista refeita",
+      number: 75,
+      config: { ...baseEdition.config, format: "liga", groupsCount: 0, qualifiers: 0 },
+      playerIds: playerIds.slice(0, 2),
+      teamPool: ["Íbis", "Bangu"],
+    });
+    await drawTeams(db, edition.id);
+    await startEdition(db, edition.id);
+    const teamsNow = async () => (await view(edition.id)).entries.map((e) => e.team!.name);
+    const before = await teamsNow();
+    // Com 2 jogadores, refazer sempre troca os dois.
+    expect((await redoTeamDraw(db, edition.id)).onTv).toBe(false);
+    expect(await teamsNow()).toEqual([...before].reverse());
   });
 
   it("o admin pode citar e banir por qualquer jogador, fora da vez", async () => {

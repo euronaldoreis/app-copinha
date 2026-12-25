@@ -1,7 +1,7 @@
 // Operações de leitura e escrita no banco. Não dependem do Next.js, então
 // podem ser exercitadas direto nos testes.
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   editions,
@@ -860,6 +860,69 @@ export async function resetTeamDraw(db: Db, editionId: number) {
           inArray(teamChoices.kind, ["sorteio", "resorteio"]),
         ),
       );
+  });
+}
+
+/**
+ * Refaz o sorteio dos times com a tabela já gerada, antes do primeiro placar:
+ * os times que estão com os participantes são embaralhados entre eles. Grupos
+ * e jogos continuam. Se os times saíram da escolha (citar e banir), o sorteio
+ * novo fica gravado lá e a TV revela de novo (`onTv`).
+ */
+export async function redoTeamDraw(
+  db: Db,
+  editionId: number,
+): Promise<{ draw: DrawAssignment[]; onTv: boolean }> {
+  const edition = await getEdition(db, editionId);
+  if (!edition.useTeams)
+    throw new UserError("Esta edição é só com os jogadores, sem times.");
+  if (edition.status !== "andamento")
+    throw new UserError("Só dá para refazer por aqui com a edição em andamento.");
+  const played = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .where(and(eq(matches.editionId, editionId), isNotNull(matches.homeScore)))
+    .limit(1);
+  if (played.length > 0)
+    throw new UserError(
+      "Já tem placar lançado: o sorteio não pode mais ser refeito. Troque os times um a um em Configurações.",
+    );
+  const rows = await db
+    .select({ entry: entries, playerName: players.name, teamName: teams.name })
+    .from(entries)
+    .innerJoin(players, eq(entries.playerId, players.id))
+    .innerJoin(teams, eq(entries.teamId, teams.id))
+    .where(eq(entries.editionId, editionId));
+  if (new Set(rows.map((r) => r.entry.teamId)).size < 2)
+    throw new UserError("São precisos pelo menos 2 participantes com times diferentes.");
+
+  // Embaralha até alguém mudar de time: sair tudo igual pareceria defeito.
+  const order = shuffle(rows);
+  let pool = shuffle(rows);
+  while (pool.every((p, i) => p.entry.teamId === order[i].entry.teamId)) pool = shuffle(rows);
+
+  const kinds = ["sorteio", "resorteio"];
+  const choices = await listTeamChoices(db, editionId);
+  const fromChoice = choices.some((c) => kinds.includes(c.kind));
+  // Quem entrou depois da escolha não citou times: aí a TV dela não revela.
+  const { order: playerIds } = choiceTurnOrder(await loadAll(db), editionId);
+  const onTv = choiceState(playerIds, choices).phase === "concluida";
+  return db.transaction(async (tx) => {
+    if (fromChoice)
+      await tx
+        .delete(teamChoices)
+        .where(and(eq(teamChoices.editionId, editionId), inArray(teamChoices.kind, kinds)));
+    const draw: DrawAssignment[] = [];
+    for (const [i, { entry, playerName }] of order.entries()) {
+      const { teamName, entry: from } = pool[i];
+      await tx.update(entries).set({ teamId: from.teamId }).where(eq(entries.id, entry.id));
+      if (fromChoice)
+        await tx
+          .insert(teamChoices)
+          .values({ editionId, playerId: entry.playerId, kind: "sorteio", team: teamName });
+      draw.push({ entryId: entry.id, playerName, teamName });
+    }
+    return { draw, onTv };
   });
 }
 
