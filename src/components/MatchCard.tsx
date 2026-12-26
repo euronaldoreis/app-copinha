@@ -27,6 +27,8 @@ export interface MatchCardProps {
   awayScore: number | null;
   homePens: number | null;
   awayPens: number | null;
+  /** Vitória por W.O. (um dos dois saiu): sem placar para editar. */
+  walkover: boolean;
   admin: boolean;
   /** Chance de cada um (jogo por jogar) e se deu zebra (jogo disputado). */
   forecast: MatchForecast | null;
@@ -91,7 +93,7 @@ function Side({
 export function MatchCard(props: MatchCardProps) {
   const { home, away, homeScore, awayScore, homePens, awayPens } = props;
   const played = homeScore != null && awayScore != null;
-  const editable = props.admin && home != null && away != null;
+  const editable = props.admin && !props.walkover && home != null && away != null;
   const [editing, setEditing] = useState(false);
   const close = useCallback(() => setEditing(false), []);
 
@@ -111,7 +113,11 @@ export function MatchCard(props: MatchCardProps) {
         <span className="truncate">
           Jogo {number} · {props.label}
         </span>
-        {played && upset ? (
+        {props.walkover ? (
+          <span className="zebra-tag" title="Vitória por W.O.: o adversário saiu">
+            W.O.
+          </span>
+        ) : played && upset ? (
           <span className="zebra-tag">Zebra</span>
         ) : played ? (
           <span className="flex shrink-0 items-center gap-1 text-accent">

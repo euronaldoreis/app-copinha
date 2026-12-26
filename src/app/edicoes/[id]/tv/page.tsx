@@ -112,6 +112,7 @@ function MatchRow({
           {played ? (
             <>
               {m.homeScore} : {m.awayScore}
+              {m.walkover && <small> W.O.</small>}
               {m.homePens != null && m.awayPens != null && (
                 <small>
                   {" "}
@@ -162,7 +163,8 @@ export default async function EditionTvPage(
     (s) => !hasScore(s.match) && !ready.includes(s),
   ).length;
   const played = seq.filter((s) => hasScore(s.match));
-  const last = [...played].sort(
+  // W.O. não é resultado de jogo: não passa na vinheta.
+  const last = played.filter((s) => !s.match.walkover).sort(
     (a, b) =>
       (b.match.playedAt ?? "").localeCompare(a.match.playedAt ?? "") ||
       b.number - a.number,
@@ -237,7 +239,7 @@ export default async function EditionTvPage(
             return (
               <tr
                             key={r.entryId}
-                            className={`anim-row ${i < advancing ? "is-in" : ""}`}
+                            className={`anim-row ${i < advancing && e.withdrawnStage !== "grupo" ? "is-in" : ""} ${e.withdrawnStage ? "opacity-60" : ""}`}
                             style={{ "--i": i } as CSSProperties}
                           >
                 <td className="edition-tv-pos num">{i + 1}</td>
@@ -247,6 +249,7 @@ export default async function EditionTvPage(
                       <TeamShield team={e.team.name} size={24} />
                     )}
                     <span className="truncate">{e.player.name}</span>
+                    {e.withdrawnStage && <small className="shrink-0">saiu</small>}
                   </span>
                 </td>
                 <td className="num font-black">{r.points}</td>

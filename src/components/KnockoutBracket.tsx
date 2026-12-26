@@ -218,7 +218,7 @@ function BracketCard({
     return `${ph.label} ${ph.box}`;
   };
   const label = `${home?.player.name ?? placeholderText(m.homeSource)} x ${away?.player.name ?? placeholderText(m.awaySource)}${
-    played ? `, ${m.homeScore} a ${m.awayScore}` : ""
+    played ? `, ${m.homeScore} a ${m.awayScore}${m.walkover ? " por W.O." : ""}` : ""
   }`;
   return (
     <div
@@ -239,6 +239,7 @@ function BracketCard({
       ) : (
         <span className="bk-pending">{number ? `Jogo ${two(number)}` : "A jogar"}</span>
       )}
+      {m.walkover && <span className="bk-pens">W.O.</span>}
       {played && m.homePens != null && m.awayPens != null && (
         <span className="bk-pens">
           pên. {m.homePens}–{m.awayPens}

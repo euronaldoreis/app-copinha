@@ -88,7 +88,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       .filter((t) => t.badgeUrl)
       .map((t) => [badgeKey(t.name), badgePath(t.id, t.badgeUrl!)]),
   );
-  const games = data.matches.filter((m) => m.homeScore != null).length;
+  const games = data.matches.filter((m) => m.homeScore != null && !m.walkover).length;
   // Categoria de cada jogador, para a moldura dos retratos em todas as telas.
   const tiers = Object.fromEntries(
     computeRanking(data).map((r) => [

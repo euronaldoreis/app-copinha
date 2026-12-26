@@ -85,6 +85,13 @@
       "when": 1795247567392,
       "tag": "0011_escudos_no_banco",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798255985087,
+      "tag": "0012_saida_de_jogador",
+      "breakpoints": true
     }
   ]
 }

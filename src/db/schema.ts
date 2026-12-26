@@ -120,6 +120,13 @@ export const entries = sqliteTable(
     seed: integer("seed").notNull().default(0),
     /** Colocação final: campeao, vice, terceiro, quarto, semifinal, ... */
     result: text("result"),
+    /**
+     * Saiu da competição no meio: "grupo" (durante a fase de grupos: não ocupa
+     * vaga) ou "mata" (já classificado). Null = continua na disputa.
+     */
+    withdrawnStage: text("withdrawn_stage"),
+    /** Quem entrou na vaga dele no mata-mata (null = ninguém: valeu o W.O.). */
+    replacedBy: integer("replaced_by"),
   },
   (t) => [
     uniqueIndex("entries_edition_player_idx").on(t.editionId, t.playerId),
@@ -152,6 +159,8 @@ export const matches = sqliteTable(
     awayScore: integer("away_score"),
     homePens: integer("home_pens"),
     awayPens: integer("away_pens"),
+    /** Vitória por W.O.: vale na tabela, mas não nas estatísticas. */
+    walkover: integer("walkover", { mode: "boolean" }).notNull().default(false),
     playedAt: text("played_at"),
   },
   (t) => [index("matches_edition_idx").on(t.editionId)],

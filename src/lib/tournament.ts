@@ -57,6 +57,8 @@ export interface EntryLike {
   id: number;
   seed: number;
   groupLabel: string | null;
+  /** Saiu da competição: "grupo" ou "mata" (ver entries.withdrawnStage). */
+  withdrawnStage?: string | null;
 }
 
 export interface MatchLike {
@@ -73,11 +75,12 @@ export interface MatchLike {
   awayScore: number | null;
   homePens: number | null;
   awayPens: number | null;
+  walkover?: boolean;
 }
 
 export type PlannedMatch = Omit<
   MatchLike,
-  "id" | "homeScore" | "awayScore" | "homePens" | "awayPens"
+  "id" | "homeScore" | "awayScore" | "homePens" | "awayPens" | "walkover"
 >;
 
 export const GROUP_LABELS = "ABCDEFGHIJKLMNOP".split("");
@@ -696,9 +699,15 @@ function tally(ids: number[], matches: MatchLike[]) {
 const basicOrder = (a: StandingRow, b: StandingRow) =>
   b.points - a.points || b.wins - a.wins || b.gd - a.gd || b.gf - a.gf;
 
+/** Quem saiu durante a fase de grupos: fica no fim da tabela e sem vaga. */
+function leftInGroups(entries: EntryLike[]) {
+  return new Set(entries.filter((e) => e.withdrawnStage === "grupo").map((e) => e.id));
+}
+
 /**
  * Classificação de um grupo. Critérios: pontos, vitórias, saldo, gols pró,
- * confronto direto e, por último, a ordem do sorteio.
+ * confronto direto e, por último, a ordem do sorteio. Quem saiu durante a fase
+ * de grupos fica no fim, para a vaga passar ao próximo.
  */
 export function computeStandings(
   entries: EntryLike[],
@@ -739,7 +748,11 @@ export function computeStandings(
     out.push(...tied);
     i = j;
   }
-  return out;
+  const left = leftInGroups(entries);
+  return [
+    ...out.filter((r) => !left.has(r.entryId)),
+    ...out.filter((r) => left.has(r.entryId)),
+  ];
 }
 
 export function groupLabelsOf(entries: EntryLike[]) {
@@ -772,6 +785,7 @@ export function resolveGroupSeeds(
   if (groupMatches.length === 0 || !groupMatches.every(hasScore)) return null;
 
   const tables = standingsByGroup(entries, matches);
+  const left = leftInGroups(entries);
   const map = new Map<string, number>();
   const maxSize = Math.max(...tables.map((t) => t.rows.length));
   for (const t of tables) {
@@ -786,6 +800,7 @@ export function resolveGroupSeeds(
     const per = (v: number, r: StandingRow) => (r.played ? v / r.played : 0);
     candidates.sort(
       (a, b) =>
+        Number(left.has(a.row.entryId)) - Number(left.has(b.row.entryId)) ||
         per(b.row.points, b.row) - per(a.row.points, a.row) ||
         per(b.row.gd, b.row) - per(a.row.gd, a.row) ||
         per(b.row.gf, b.row) - per(a.row.gf, a.row) ||
@@ -816,20 +831,82 @@ export function matchLoser(m: MatchLike): number | null {
   return winner === m.homeEntryId ? m.awayEntryId : m.homeEntryId;
 }
 
+/** Placar de uma vitória por W.O. */
+export const WALKOVER_GOALS = 1;
+
+/**
+ * Placar do W.O. quando alguém do jogo saiu da competição, ou null se os dois
+ * continuam. Se os dois saíram, ninguém pontua no grupo; no mata-mata passa o
+ * mandante, só para a chave andar (o próximo adversário vence por W.O.).
+ */
+function walkoverScore(m: MatchLike, gone: Set<number>) {
+  if (m.homeEntryId == null || m.awayEntryId == null) return null;
+  const home = gone.has(m.homeEntryId);
+  const away = gone.has(m.awayEntryId);
+  if (!home && !away) return null;
+  if (home && away)
+    return { homeScore: m.stage === "grupo" ? 0 : WALKOVER_GOALS, awayScore: 0 };
+  return {
+    homeScore: home ? 0 : WALKOVER_GOALS,
+    awayScore: home ? WALKOVER_GOALS : 0,
+  };
+}
+
+/**
+ * Aplica (ou desfaz) o W.O. num jogo, já com os participantes certos. Placar
+ * de jogo disputado nunca muda. Devolve true se mexeu no jogo.
+ */
+function updateWalkover(m: MatchLike, gone: Set<number>): boolean {
+  if (hasScore(m) && !m.walkover) return false;
+  const score = walkoverScore(m, gone);
+  if (!score) {
+    if (!m.walkover) return false;
+    m.homeScore = m.awayScore = m.homePens = m.awayPens = null;
+    m.walkover = false;
+    return true;
+  }
+  if (m.walkover && hasScore(m)) {
+    // Quem avançou por W.O. e saiu depois não devolve a vitória.
+    const both = gone.has(m.homeEntryId!) && gone.has(m.awayEntryId!);
+    if (both || (m.homeScore === score.homeScore && m.awayScore === score.awayScore))
+      return false;
+  }
+  Object.assign(m, score, { homePens: null, awayPens: null, walkover: true });
+  return true;
+}
+
 export interface KnockoutChange {
   id: number;
   homeEntryId: number | null;
   awayEntryId: number | null;
   /** O confronto mudou e o placar antigo deixou de valer. */
   clearScore: boolean;
+  /** Vitória por W.O. a gravar (alguém do jogo saiu da competição). */
+  walkover?: { homeScore: number; awayScore: number };
 }
 
 /**
- * Preenche as vagas do mata-mata conforme os resultados. Devolve o que mudou e
- * a lista de jogos já atualizada.
+ * Preenche as vagas do mata-mata conforme os resultados e dá W.O. nos jogos de
+ * quem saiu da competição. Devolve o que mudou (inclusive jogos dos grupos com
+ * W.O.) e a lista de jogos já atualizada.
  */
 export function resolveKnockout(entries: EntryLike[], matches: MatchLike[]) {
   const work = matches.map((m) => ({ ...m }));
+  const gone = new Set(entries.filter((e) => e.withdrawnStage).map((e) => e.id));
+  const changes: KnockoutChange[] = [];
+  const record = (m: MatchLike, cleared: boolean) =>
+    changes.push({
+      id: m.id,
+      homeEntryId: m.homeEntryId,
+      awayEntryId: m.awayEntryId,
+      clearScore: cleared,
+      ...(m.walkover
+        ? { walkover: { homeScore: m.homeScore!, awayScore: m.awayScore! } }
+        : {}),
+    });
+  // Antes da classificação: o W.O. conta pontos e pode encerrar a fase.
+  for (const m of work)
+    if (m.stage === "grupo" && updateWalkover(m, gone)) record(m, !m.walkover);
   const seeds = resolveGroupSeeds(entries, work);
   const knockout = work
     .filter((m) => m.stage !== "grupo")
@@ -860,20 +937,106 @@ export function resolveKnockout(entries: EntryLike[], matches: MatchLike[]) {
     return kind === "W" ? matchWinner(ref) : matchLoser(ref);
   };
 
-  const changes: KnockoutChange[] = [];
   for (const m of knockout) {
     const home = m.homeSource ? resolve(m.homeSource) : m.homeEntryId;
     const away = m.awaySource ? resolve(m.awaySource) : m.awayEntryId;
-    if (home === m.homeEntryId && away === m.awayEntryId) continue;
-    const clearScore = hasScore(m);
-    m.homeEntryId = home;
-    m.awayEntryId = away;
-    if (clearScore) {
-      m.homeScore = m.awayScore = m.homePens = m.awayPens = null;
+    const moved = home !== m.homeEntryId || away !== m.awayEntryId;
+    let clearScore = false;
+    if (moved) {
+      clearScore = hasScore(m);
+      m.homeEntryId = home;
+      m.awayEntryId = away;
+      if (clearScore) {
+        m.homeScore = m.awayScore = m.homePens = m.awayPens = null;
+        m.walkover = false;
+      }
     }
-    changes.push({ id: m.id, homeEntryId: home, awayEntryId: away, clearScore });
+    const walkover = updateWalkover(m, gone);
+    if (moved || walkover) record(m, clearScore || (walkover && !m.walkover));
   }
   return { changes, matches: work };
+}
+
+export interface WithdrawalPlan {
+  /** Por que não dá para registrar a saída, ou null. */
+  problem: string | null;
+  /** Em que fase ele sai (ver entries.withdrawnStage). */
+  stage: "grupo" | "mata";
+  /** Jogos dele que faltam e viram W.O. */
+  pending: number;
+  /** Adversário no próximo jogo do mata-mata, se já estiver definido. */
+  opponentId: number | null;
+  /** Vaga que pode passar para outro (jogo ainda não disputado). */
+  slot: { matchId: number; side: "home" | "away" } | null;
+  /** Próximo da classificação, que entraria na vaga. */
+  substituteId: number | null;
+}
+
+/**
+ * O que acontece se um participante sair agora. Na fase de grupos, os jogos que
+ * faltam viram W.O. e a vaga passa ao próximo sozinha. Já classificado e antes
+ * do primeiro jogo do mata-mata, a vaga pode ir para o próximo da
+ * classificação, sem mexer nos outros confrontos; senão, vale o W.O.
+ */
+export function withdrawalPlan(
+  entries: EntryLike[],
+  matches: MatchLike[],
+  entryId: number,
+): WithdrawalPlan {
+  const plays = (m: MatchLike, id: number) => m.homeEntryId === id || m.awayEntryId === id;
+  const group = matches.filter((m) => m.stage === "grupo");
+  const knockout = matches.filter((m) => m.stage !== "grupo");
+  const stage = group.length > 0 && !groupStageComplete(matches) ? "grupo" : "mata";
+  const open = matches.filter((m) => plays(m, entryId) && !hasScore(m));
+  const next = knockout.find((m) => plays(m, entryId) && !hasScore(m));
+  const opponentId = next
+    ? next.homeEntryId === entryId
+      ? next.awayEntryId
+      : next.homeEntryId
+    : null;
+  const plan: WithdrawalPlan = {
+    problem: null,
+    stage,
+    pending: open.length,
+    opponentId,
+    slot: null,
+    substituteId: null,
+  };
+
+  const me = entries.find((e) => e.id === entryId);
+  // Repescagem ainda sem os confrontos escolhidos: qualquer um pode jogar.
+  const openPlayoff = knockout.some(
+    (m) => m.stage === "repescagem" && (m.homeEntryId == null || m.awayEntryId == null),
+  );
+  if (!me) return { ...plan, problem: "Participante não encontrado." };
+  if (me.withdrawnStage) return { ...plan, problem: "Ele já saiu da competição." };
+  if (stage === "mata" && open.length === 0 && !openPlayoff)
+    return { ...plan, problem: "Ele já foi eliminado e não tem mais jogos." };
+
+  const seeds = stage === "mata" ? resolveGroupSeeds(entries, matches) : null;
+  if (!seeds || !next || (next.stage === "mata" && next.round !== 1)) return plan;
+  if (next.stage !== "mata" && next.stage !== "repescagem") return plan;
+  const side = next.homeEntryId === entryId ? "home" : "away";
+  const source = side === "home" ? next.homeSource : next.awaySource;
+  // Vaga ganha na repescagem foi decidida em jogo: aí é W.O.
+  if (source && !source.startsWith("G:") && !source.startsWith("B:")) return plan;
+
+  // Na ordem: a mesma vaga de "melhores", o próprio grupo e os outros grupos.
+  const tables = standingsByGroup(entries, matches);
+  const best = (pos: number) =>
+    tables.map((_, i) => seeds.get(`B:${pos}:${i + 1}`)).filter((id) => id != null);
+  const order = [
+    ...(source?.startsWith("B:") ? best(Number(source.split(":")[1])) : []),
+    ...(tables.find((t) => t.label === me.groupLabel)?.rows ?? []).map((r) => r.entryId),
+    ...Array.from({ length: Math.max(...tables.map((t) => t.rows.length)) }, (_, i) =>
+      best(i + 1),
+    ).flat(),
+  ];
+  const gone = new Set(entries.filter((e) => e.withdrawnStage).map((e) => e.id));
+  const substituteId =
+    order.find((id) => id !== entryId && !gone.has(id) && !knockout.some((m) => plays(m, id))) ??
+    null;
+  return { ...plan, slot: { matchId: next.id, side }, substituteId };
 }
 
 /**
@@ -973,7 +1136,10 @@ export function computeResults(
     if (!groupStageComplete(matches)) return pending;
     const table = computeStandings(entries, matches);
     const podium: ResultCode[] = ["campeao", "vice", "terceiro"];
-    table.forEach((row, i) => results.set(row.entryId, podium[i] ?? "liga"));
+    const left = leftInGroups(entries);
+    table.forEach((row, i) =>
+      results.set(row.entryId, left.has(row.entryId) ? "liga" : (podium[i] ?? "liga")),
+    );
     return { finished: true, results };
   }
 

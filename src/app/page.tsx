@@ -150,7 +150,7 @@ export default async function HomePage() {
   const tierById = new Map(
     ranking.map((r) => [r.player.id, tierOf(r.bestResult, r.titles)]),
   );
-  const gamesPlayed = data.matches.filter((m) => m.homeScore != null).length;
+  const gamesPlayed = data.matches.filter((m) => m.homeScore != null && !m.walkover).length;
 
   const summary = [
     plural(views.length, "edição", "edições"),

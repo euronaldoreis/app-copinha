@@ -8,6 +8,8 @@ interface EditorEntry {
   id: number;
   name: string;
   team: string | null;
+  /** Saiu da competição: não pode mais ser escolhido. */
+  left: boolean;
 }
 
 /**
@@ -81,12 +83,13 @@ export function KnockoutEditor({
       >
         <option value="">A definir</option>
         {sorted.map((e) => {
-          const blocked = match.stage === "repescagem" && direct.has(e.id);
+          const taken = match.stage === "repescagem" && direct.has(e.id);
+          const blocked = taken || (e.left && e.id !== current);
           return (
             <option key={e.id} value={e.id} disabled={blocked}>
               {e.name}
               {e.team ? ` (${e.team})` : ""}
-              {blocked ? " · já classificado" : ""}
+              {e.left ? " · saiu" : taken ? " · já classificado" : ""}
             </option>
           );
         })}
@@ -116,7 +119,7 @@ export function KnockoutEditor({
           <p className="text-body text-accent">
             {phase(m)} · {m.stage === "repescagem" ? "jogo" : "confronto"}{" "}
             {m.slot + 1}
-            {m.homeScore != null && " · já jogado"}
+            {m.homeScore != null && (m.walkover ? " · W.O." : " · já jogado")}
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {select(m, "home")}

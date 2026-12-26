@@ -73,11 +73,12 @@ export function StandingsTable({
           {rows.map((row, i) => {
             const entry = entries.get(row.entryId);
             if (!entry) return null;
-            const up = i < qualifying;
+            const left = entry.withdrawnStage != null;
+            const up = i < qualifying && entry.withdrawnStage !== "grupo";
             return (
               <tr
                 key={row.entryId}
-                className="anim-row"
+                className={`anim-row ${left ? "opacity-60" : ""}`}
                 style={{ "--i": Math.min(i, 12) } as CSSProperties}
               >
                 <td className="text-center">
@@ -105,9 +106,9 @@ export function StandingsTable({
                       <span className="block truncate text-name font-black leading-tight">
                         {entry.player.name}
                       </span>
-                      {entry.team && (
+                      {(entry.team || left) && (
                         <span className="group-team block truncate text-[13px]">
-                          {entry.team.name}
+                          {[left ? "Saiu" : null, entry.team?.name].filter(Boolean).join(" · ")}
                         </span>
                       )}
                     </span>
