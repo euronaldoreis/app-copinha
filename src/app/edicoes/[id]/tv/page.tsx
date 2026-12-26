@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { ChanceBar } from "@/components/ChanceBar";
+import { KnockoutBracket } from "@/components/KnockoutBracket";
+import { KnockoutViews } from "@/components/KnockoutViews";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvShell } from "@/components/TvShell";
@@ -211,6 +213,9 @@ export default async function EditionTvPage(
   const showTables =
     groupMatches.length > 0 &&
     (!groupStageComplete(matches) || knockout.length === 0);
+  // A chave não inclui a repescagem, que fica em lista acima dela.
+  const hasBracket = knockout.some((s) => s.match.stage === "mata");
+  const playoffs = knockout.filter((s) => s.match.stage === "repescagem");
   const tables = groupMatches.length ? standingsByGroup(entries, matches) : [];
   const direct = edition.qualifiers - edition.playoffs;
   const advancing =
@@ -263,6 +268,27 @@ export default async function EditionTvPage(
     </section>
   );
 
+  const matchRows = (list: Seq[]) => (
+    <ul>
+      {list.map((s, i) => (
+        <MatchRow
+          key={s.match.id}
+          index={i}
+          item={s}
+          entryById={entryById}
+          useTeams={useTeams}
+          placeholder={placeholder}
+        />
+      ))}
+    </ul>
+  );
+  // Liga com final: a tabela continua valendo a pena, embaixo da lista (com a
+  // chave na tela não sobra altura).
+  const leagueTable = tables.length === 1 && (
+    <div className="mt-[1em]">{renderTable(tables[0], "Classificação da liga")}</div>
+  );
+  const knockoutHeading = <h2 className="edition-tv-heading">Mata-mata</h2>;
+
   const kicker =
     edition.status === "inscricoes"
       ? "Em breve"
@@ -283,7 +309,7 @@ export default async function EditionTvPage(
           A tabela aparece aqui assim que a edição começar.
         </p>
       ) : (
-        <div className="edition-tv">
+        <div className={`edition-tv ${!showTables && hasBracket ? "has-bracket" : ""}`}>
           <div className="edition-tv-main">
             {finished && champion ? (
               <section
@@ -402,23 +428,44 @@ export default async function EditionTvPage(
             ) : (
               <>
                 <section className="edition-tv-table">
-                  <h2 className="edition-tv-heading">Mata-mata</h2>
-                  <ul>
-                    {knockout.map((s, i) => (
-                      <MatchRow
-                        key={s.match.id}
-                        index={i}
-                        item={s}
-                        entryById={entryById}
-                        useTeams={useTeams}
-                        placeholder={placeholder}
-                      />
-                    ))}
-                  </ul>
+                  {hasBracket ? (
+                    <KnockoutViews
+                      title={knockoutHeading}
+                      storageKey="copinha:mata-mata-tv"
+                      list={
+                        <>
+                          {matchRows(knockout)}
+                          {leagueTable}
+                        </>
+                      }
+                      bracket={
+                        <>
+                          {playoffs.length > 0 && matchRows(playoffs)}
+                          <KnockoutBracket
+                            matches={matches.filter(
+                              (m) => m.stage === "mata" || m.stage === "terceiro",
+                            )}
+                            entries={entryById}
+                            totalRounds={totalRounds}
+                            numbers={new Map(seq.map((s) => [s.match.id, s.number]))}
+                            format={edition.format}
+                            tv={{
+                              currentId: finished ? null : (current?.match.id ?? null),
+                              // as linhas da repescagem, em cima
+                              reserved: playoffs.length * 4.7,
+                            }}
+                          />
+                        </>
+                      }
+                    />
+                  ) : (
+                    <>
+                      {knockoutHeading}
+                      {matchRows(knockout)}
+                    </>
+                  )}
                 </section>
-                {/* liga com final: a tabela continua valendo a pena */}
-                {tables.length === 1 &&
-                  renderTable(tables[0], "Classificação da liga")}
+                {!hasBracket && leagueTable}
               </>
             )}
           </aside>
