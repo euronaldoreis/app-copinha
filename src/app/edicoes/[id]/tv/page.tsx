@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { ChanceBar } from "@/components/ChanceBar";
+import { LeftStamp } from "@/components/LeftStamp";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvShell } from "@/components/TvShell";
@@ -239,17 +240,17 @@ export default async function EditionTvPage(
             return (
               <tr
                             key={r.entryId}
-                            className={`anim-row ${i < advancing && e.withdrawnStage !== "grupo" ? "is-in" : ""} ${e.withdrawnStage ? "opacity-60" : ""}`}
+                            className={`anim-row ${i < advancing && e.withdrawnStage !== "grupo" ? "is-in" : ""} ${e.withdrawnStage ? "is-left" : ""}`}
                             style={{ "--i": i } as CSSProperties}
                           >
                 <td className="edition-tv-pos num">{i + 1}</td>
                 <td className="edition-tv-who">
-                  <span>
+                  <span className="relative">
                     {useTeams && e.team && (
                       <TeamShield team={e.team.name} size={24} />
                     )}
                     <span className="truncate">{e.player.name}</span>
-                    {e.withdrawnStage && <small className="shrink-0">saiu</small>}
+                    {e.withdrawnStage && <LeftStamp className="is-row" />}
                   </span>
                 </td>
                 <td className="num font-black">{r.points}</td>

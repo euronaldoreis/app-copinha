@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { EntryView } from "@/lib/services";
 import type { StandingRow } from "@/lib/tournament";
 import { Avatar } from "./Avatar";
+import { LeftStamp } from "./LeftStamp";
 
 // Colunas que, no celular, só aparecem na visualização completa (StandingsToggle).
 const wide = "st-wide hidden sm:table-cell";
@@ -78,12 +79,12 @@ export function StandingsTable({
             return (
               <tr
                 key={row.entryId}
-                className={`anim-row ${left ? "opacity-60" : ""}`}
+                className={`anim-row ${left ? "is-left" : ""}`}
                 style={{ "--i": Math.min(i, 12) } as CSSProperties}
               >
                 <td className="text-center">
                   <span
-                    className={`group-pos ${up ? "group-pos-up" : ""}`}
+                    className={`group-pos ${up ? "group-pos-up" : ""} ${left ? "left-faded" : ""}`}
                     title={up ? "Zona de classificação" : undefined}
                   >
                     {i + 1}
@@ -92,9 +93,9 @@ export function StandingsTable({
                 <td className="w-full max-w-0">
                   <Link
                     href={`/jogadores/${entry.playerId}`}
-                    className="flex items-center gap-2.5"
+                    className="relative flex items-center gap-2.5"
                   >
-                    <span className="group-avatar">
+                    <span className={`group-avatar ${left ? "left-faded" : ""}`}>
                       <Avatar
                         name={entry.player.name}
                         photoUrl={entry.player.photoUrl}
@@ -102,16 +103,17 @@ export function StandingsTable({
                         size={34}
                       />
                     </span>
-                    <span className="min-w-0">
+                    <span className={`min-w-0 ${left ? "left-faded" : ""}`}>
                       <span className="block truncate text-name font-black leading-tight">
                         {entry.player.name}
                       </span>
-                      {(entry.team || left) && (
+                      {entry.team && (
                         <span className="group-team block truncate text-[13px]">
-                          {[left ? "Saiu" : null, entry.team?.name].filter(Boolean).join(" · ")}
+                          {entry.team.name}
                         </span>
                       )}
                     </span>
+                    {left && <LeftStamp className="is-row" />}
                   </Link>
                 </td>
                 <td className="num font-pixel !text-[20px]">{row.points}</td>

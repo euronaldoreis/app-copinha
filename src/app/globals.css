@@ -3753,6 +3753,76 @@ fieldset label:has(input[type="radio"]:checked) {
     background: #0a1a52;
   }
 }
+/* Quem saiu da competição: carimbo por cima e o resto esmaecido (LeftStamp). */
+.left-faded,
+.edition-tv .is-left .edition-tv-who > span > :not(.left-stamp),
+.match-card .is-left > span:not(:first-child),
+.bk-side.is-left > .bk-name {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+}
+.group-table .is-left td {
+  color: rgb(10 26 82 / 0.4);
+}
+.group-table .is-left a {
+  color: #0a1a52;
+}
+.edition-tv .is-left td {
+  color: rgb(255 255 255 / 0.45);
+}
+.left-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff5a48;
+  font-family: var(--font-pixel);
+  font-size: 21px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow:
+    -2px 0 #ffffff,
+    2px 0 #ffffff,
+    0 -2px #ffffff,
+    0 2px #ffffff,
+    -1.5px -1.5px #ffffff,
+    1.5px -1.5px #ffffff,
+    -1.5px 1.5px #ffffff,
+    1.5px 1.5px #ffffff;
+  /* destaca o contorno branco também no fundo claro */
+  filter: drop-shadow(0 1px 1px rgb(10 26 82 / 0.55));
+  rotate: -8deg;
+  pointer-events: none;
+}
+/* Nas tabelas fica mais à direita, para o nome continuar legível atrás. */
+.left-stamp.is-row {
+  inset: 0 6px 0 auto;
+}
+.group-table .left-stamp {
+  align-items: flex-end;
+  bottom: -2px;
+  font-size: 17px;
+}
+@media (min-width: 640px) {
+  .group-table .left-stamp {
+    align-items: center;
+    bottom: 0;
+    font-size: 21px;
+  }
+}
+.edition-tv .left-stamp {
+  font-size: 1.05em;
+}
+.left-stamp.is-small {
+  font-size: 12px;
+  text-shadow:
+    -1.5px 0 #ffffff,
+    1.5px 0 #ffffff,
+    0 -1.5px #ffffff,
+    0 1.5px #ffffff;
+}
 /* Pontos com um respiro antes dos jogos. */
 .group-table th:nth-child(3),
 .group-table td:nth-child(3) {

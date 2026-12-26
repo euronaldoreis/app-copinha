@@ -3,6 +3,7 @@ import type { Match } from "@/db/schema";
 import { roundLabel } from "@/lib/labels";
 import type { EntryView } from "@/lib/services";
 import { Avatar } from "./Avatar";
+import { LeftStamp } from "./LeftStamp";
 import { Trophy3D } from "./icons3d";
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -202,10 +203,16 @@ function BracketCard({
   const diff = played ? m.homeScore! - m.awayScore! || (m.homePens ?? 0) - (m.awayPens ?? 0) : 0;
   const side = (e: EntryView | undefined, src: string | null, lose: boolean) => {
     const ph = source(src);
+    const left = m.walkover && e?.withdrawnStage != null;
     return (
-      <span className={`bk-side ${lose ? "is-lose" : ""}`}>
+      <span className={`bk-side ${left ? "is-left" : lose ? "is-lose" : ""}`}>
         {e ? (
-          <Avatar name={e.player.name} photoUrl={e.player.photoUrl} avatar={e.player.avatar} size={36} />
+          <span className="relative">
+            <span className={left ? "left-faded block" : "block"}>
+              <Avatar name={e.player.name} photoUrl={e.player.photoUrl} avatar={e.player.avatar} size={36} />
+            </span>
+            {left && <LeftStamp className="is-small" />}
+          </span>
         ) : (
           <span className={`bk-unknown ${ph.box.length > 2 ? "is-small" : ""}`}>{ph.box}</span>
         )}

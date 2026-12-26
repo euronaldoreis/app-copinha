@@ -6,6 +6,7 @@ import type { MatchForecast } from "@/lib/elo";
 import { Avatar } from "./Avatar";
 import { ChanceBar } from "./ChanceBar";
 import { CheckIcon, PencilIcon } from "./icons";
+import { LeftStamp } from "./LeftStamp";
 import { ScoreDialog } from "./ScoreDialog";
 import type { MatchSide } from "./TeamShield";
 
@@ -66,14 +67,19 @@ function Side({
   return (
     <Link
       href={`/jogadores/${side.playerId}`}
-      className={`flex min-w-0 flex-col items-center gap-1.5 text-center ${dimmed ? "opacity-55" : ""}`}
+      className={`flex min-w-0 flex-col items-center gap-1.5 text-center ${side.left ? "is-left" : dimmed ? "opacity-55" : ""}`}
     >
-      <Avatar
-        name={side.name}
-        photoUrl={side.photoUrl}
-        avatar={side.avatar}
-        size={CARD_SIZE}
-      />
+      <span className="relative">
+        <span className={side.left ? "left-faded block" : "block"}>
+          <Avatar
+            name={side.name}
+            photoUrl={side.photoUrl}
+            avatar={side.avatar}
+            size={CARD_SIZE}
+          />
+        </span>
+        {side.left && <LeftStamp />}
+      </span>
       <span className="max-w-full truncate font-score text-[17px] font-black leading-tight text-[#1c3a6d]">
         {side.name}
       </span>
