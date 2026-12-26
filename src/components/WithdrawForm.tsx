@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { undoWithdrawalAction, withdrawEntryAction } from "@/app/actions";
+import { WALKOVER_GOALS } from "@/lib/tournament";
 import { ActionForm, SubmitButton } from "./forms";
 
 export interface WithdrawPlayer {
@@ -47,7 +48,7 @@ export function WithdrawForm({
       ? `${
           player.pending === 0
             ? "Ele já fez todos os jogos dele"
-            : `${player.pending === 1 ? "O jogo que falta vira vitória do adversário" : `Os ${player.pending} jogos que faltam viram vitória dos adversários`} por W.O. (3 a 0)`
+            : `${player.pending === 1 ? "O jogo que falta vira vitória do adversário" : `Os ${player.pending} jogos que faltam viram vitória dos adversários`} por W.O. (${WALKOVER_GOALS} a 0)`
         }. Os placares já lançados continuam. ${player.name} vai para o fim da tabela${
           knockout ? " e, se fosse se classificar, a vaga fica com o próximo" : ""
         }.`

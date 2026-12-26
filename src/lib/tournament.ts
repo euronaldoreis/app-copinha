@@ -832,7 +832,7 @@ export function matchLoser(m: MatchLike): number | null {
 }
 
 /** Placar de uma vitória por W.O. */
-export const WALKOVER_GOALS = 3;
+export const WALKOVER_GOALS = 1;
 
 /**
  * Placar do W.O. quando alguém do jogo saiu da competição, ou null se os dois

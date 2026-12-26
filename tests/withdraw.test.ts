@@ -117,7 +117,7 @@ describe("saída de jogador na fase de grupos", () => {
         expect([m.homeScore, m.awayScore, m.walkover]).toEqual([old.homeScore, old.awayScore, false]);
       } else {
         expect(m.walkover).toBe(true);
-        expect([m.homeScore, m.awayScore]).toEqual(m.homeEntryId === leader ? [0, 3] : [3, 0]);
+        expect([m.homeScore, m.awayScore]).toEqual(m.homeEntryId === leader ? [0, 1] : [1, 0]);
       }
     }
     // Fim da tabela, mesmo com mais pontos.
@@ -288,7 +288,7 @@ describe("saída de jogador já classificado", () => {
     const id = await edition({ format: "mata", groupsCount: 0, qualifiers: 0 }, 4);
     const m = (await view(id)).matches[0];
     await withdrawEntry(db, m.homeEntryId!);
-    expect((await view(id)).matches.find((x) => x.id === m.id)).toMatchObject({ homeScore: 0, awayScore: 3, walkover: true });
+    expect((await view(id)).matches.find((x) => x.id === m.id)).toMatchObject({ homeScore: 0, awayScore: 1, walkover: true });
   });
 
   it("refazer fases ou rodadas deixa quem saiu fora das vagas; desfazer a tabela limpa tudo", async () => {
