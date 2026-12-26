@@ -4583,6 +4583,116 @@ label:has(> input[type="date"]) {
   font-weight: 800;
   color: var(--color-muted);
 }
+/* Chave na TV da edição: tudo em em, e o em sai da altura que sobra na tela
+   dividida pelas linhas da chave (cada uma, carta + ligação, tem até ~9em). */
+.edition-tv.has-bracket {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.bk-scroll.is-tv {
+  margin: 0;
+  padding: 0.2em 0 0;
+  overflow-x: visible;
+}
+.edition-tv .is-tv .bk {
+  min-width: 0 !important;
+  max-width: none;
+  font-size: clamp(
+    8px,
+    calc((100vh - 11.6em - var(--bk-reserved)) / (var(--bk-rows) * 9)),
+    1.25em
+  );
+}
+.is-tv .bk-cell {
+  padding: 0 0.25em;
+}
+.is-tv .bk-card {
+  gap: 0.25em;
+  max-width: 9.6em;
+  padding: 0.45em 0.4em 0.4em;
+  border-radius: 0.9em;
+}
+.is-tv .bk-card.is-final {
+  max-width: 10em;
+}
+.is-tv .bk-sides {
+  gap: 0.3em;
+}
+.is-tv .bk-side {
+  gap: 0.15em;
+}
+.is-tv .bk-side .overflow-hidden {
+  width: 2.7em !important;
+  height: 2.7em !important;
+}
+.is-tv .bk-side > .bk-unknown {
+  width: 2.7em;
+  height: 2.7em;
+  font-size: 1em;
+}
+.is-tv .left-stamp.is-small {
+  font-size: 0.9em;
+}
+.is-tv .bk-name {
+  font-size: 0.92em;
+}
+.is-tv .bk-name.is-ph,
+.is-tv .bk-pending,
+.is-tv .bk-pens {
+  font-size: 0.8em;
+}
+.is-tv .bk-score {
+  font-size: 1.5em;
+}
+.is-tv .bk-link {
+  height: 1.4em;
+}
+.is-tv .bk-caption {
+  margin-top: 0.3em;
+  font-size: 0.85em;
+}
+.is-tv .bk-trophy {
+  padding-top: 0.6em;
+}
+.is-tv .bk-trophy svg {
+  width: 4.6em;
+  height: 4.6em;
+}
+.is-tv .bk-champion {
+  font-size: 1.25em;
+}
+/* jogo da vez: contorno vermelho "ao vivo", pulsando */
+.bk-card.is-now {
+  border-color: #ff4d4d;
+  animation: bk-now 1.4s ease-in-out infinite;
+}
+.bk-card.is-now .bk-pending {
+  color: #ff9a8d;
+  text-transform: uppercase;
+}
+@keyframes bk-now {
+  50% {
+    box-shadow:
+      0 3px 0 var(--color-night),
+      0 0 0 0.3em rgb(255 77 77 / 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-card.is-now {
+    animation: none;
+  }
+}
+/* tela estreita: uma coluna, e a página rola */
+@media (max-width: 900px) {
+  .edition-tv.has-bracket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bk-scroll.is-tv {
+    overflow-x: auto;
+  }
+  .edition-tv .is-tv .bk {
+    font-size: 13px;
+  }
+}
 .st-switch button svg {
   flex-shrink: 0;
 }

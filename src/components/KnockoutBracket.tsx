@@ -24,6 +24,7 @@ export function KnockoutBracket({
   totalRounds,
   numbers,
   format,
+  tv,
 }: {
   /** Jogos do mata-mata (fases e 3º lugar; a repescagem fica de fora). */
   matches: Match[];
@@ -32,6 +33,12 @@ export function KnockoutBracket({
   /** Número de cada jogo (Jogo 01, 02...), pelo id. */
   numbers: Map<number, number>;
   format: string;
+  /**
+   * Na TV: o tamanho se ajusta para a chave inteira caber na altura da tela, e
+   * o jogo da vez fica em destaque. `reserved` é a altura (em em) já ocupada
+   * por outras coisas na mesma coluna.
+   */
+  tv?: { currentId: number | null; reserved: number };
 }) {
   if (totalRounds < 1) return null;
   const at = (round: number, slot: number) =>
@@ -76,6 +83,8 @@ export function KnockoutBracket({
   const card = (m: Match | undefined, i: number, extra = "") =>
     m ? (
       <DimForPlayers
+        // placar ou jogador novo: a carta entra de novo, com animação
+        key={`${m.id}:${m.homeEntryId}:${m.awayEntryId}:${m.homeScore}:${m.awayScore}`}
         ids={[m.homeEntryId, m.awayEntryId].flatMap((id) => entries.get(id ?? -1)?.playerId ?? [])}
       >
         <BracketCard
@@ -83,7 +92,8 @@ export function KnockoutBracket({
           entries={entries}
           number={numbers.get(m.id)}
           source={shortSource}
-          className={extra}
+          className={`${extra} ${tv && tv.currentId === m.id ? "is-now" : ""}`}
+          now={tv != null && tv.currentId === m.id}
           index={i}
         />
       </DimForPlayers>
@@ -168,7 +178,12 @@ export function KnockoutBracket({
   }
 
   return (
-    <div className="bk-scroll">
+    <div
+      className={`bk-scroll ${tv ? "is-tv" : ""}`}
+      style={
+        tv && ({ "--bk-rows": totalRounds * 2 - 1, "--bk-reserved": `${tv.reserved}em` } as CSSProperties)
+      }
+    >
       <div className="bk" style={{ minWidth: `${Math.max(widest * 92, 300)}px` } as CSSProperties}>
         {parts}
       </div>
@@ -194,6 +209,7 @@ function BracketCard({
   source,
   className,
   index,
+  now = false,
 }: {
   match: Match;
   entries: Map<number, EntryView>;
@@ -201,6 +217,8 @@ function BracketCard({
   source: (s: string | null) => Placeholder;
   className: string;
   index: number;
+  /** É o jogo da vez (na TV). */
+  now?: boolean;
 }) {
   const home = m.homeEntryId != null ? entries.get(m.homeEntryId) : undefined;
   const away = m.awayEntryId != null ? entries.get(m.awayEntryId) : undefined;
@@ -249,7 +267,7 @@ function BracketCard({
           <span className={diff > 0 ? "is-lose" : ""}>{m.awayScore}</span>
         </span>
       ) : (
-        <span className="bk-pending">{number ? `Jogo ${two(number)}` : "A jogar"}</span>
+        <span className="bk-pending">{now ? "Jogando" : number ? `Jogo ${two(number)}` : "A jogar"}</span>
       )}
       {m.walkover && <span className="bk-pens">W.O.</span>}
       {played && m.homePens != null && m.awayPens != null && (
