@@ -46,6 +46,7 @@ import {
   drawRemainingTeams,
   resetTeamDraw,
   redoTeamDraw,
+  redrawEntryTeam,
   redrawFromBans,
   choiceTurnOrder,
   drawChoiceTeams,
@@ -1566,6 +1567,75 @@ describe("escolha dos times (citar e banir)", () => {
     // Depois do primeiro placar, não dá mais.
     await saveMatchResult(db, before.matches[0][0]!, { homeScore: 1, awayScore: 0 });
     await expect(redoTeamDraw(db, id)).rejects.toThrow(/Já tem placar/);
+  });
+
+  it("time que não tem no jogo: sorteia outro para um jogador, mesmo com placar", async () => {
+    // Sorteio pela lista: 3 jogadores, 5 times.
+    const edition = await createEdition(db, {
+      ...baseEdition,
+      name: "Copinha do time que falta",
+      number: 76,
+      config: { ...baseEdition.config, format: "liga", groupsCount: 0, qualifiers: 0 },
+      playerIds: playerIds.slice(0, 3),
+      teamPool: ["Íbis", "Bangu", "Olaria", "Tabajara", "Andorra"],
+    });
+    const id = edition.id;
+    await drawTeams(db, id);
+    const entryIds = (await view(id)).entries.map((e) => e.id);
+    await expect(redrawEntryTeam(db, entryIds[0])).rejects.toThrow(/em andamento/);
+    await startEdition(db, id);
+    const start = await view(id);
+    await saveMatchResult(db, start.matches[0].id, { homeScore: 2, awayScore: 1 });
+    const games = async () =>
+      (await view(id)).matches.map((m) => [m.id, m.homeEntryId, m.awayEntryId, m.homeScore]);
+    const gamesBefore = await games();
+    const teamOf = async (eid: number) =>
+      (await view(id)).entries.find((e) => e.id === eid)!.team!.name;
+    const others = async () => [await teamOf(entryIds[1]), await teamOf(entryIds[2])];
+    const othersBefore = await others();
+
+    // Cada sorteio tira de vez o time que não tem no jogo: nunca repete.
+    const seen = [await teamOf(entryIds[0])];
+    for (let i = 0; i < 2; i++) {
+      const r = await redrawEntryTeam(db, entryIds[0]);
+      expect(r.previous).toBe(seen.at(-1));
+      expect(r.drawnFrom).toContain(r.team);
+      expect(seen).not.toContain(r.team);
+      expect(othersBefore).not.toContain(r.team);
+      expect(await teamOf(entryIds[0])).toBe(r.team);
+      seen.push(r.team);
+    }
+    expect((await view(id)).edition.teamPool).not.toContain(seen[0]);
+    expect(await others()).toEqual(othersBefore);
+    expect(await games()).toEqual(gamesBefore);
+    await expect(redrawEntryTeam(db, entryIds[0])).rejects.toThrow(/Não sobrou time/);
+  });
+
+  it("com escolha e banimento, o novo time do jogador é o último banido", async () => {
+    const edition = await createEdition(db, {
+      ...baseEdition,
+      name: "Copinha do banido que volta",
+      number: 77,
+      config: { ...baseEdition.config, format: "liga", groupsCount: 0, qualifiers: 0 },
+      playerIds: playerIds.slice(0, 2),
+    });
+    const id = edition.id;
+    const [a, b] = choiceTurnOrder(await loadAll(db), id).order;
+    for (const [pid, t] of [[a, "Íbis"], [a, "Tabajara"], [b, "Bangu"], [b, "Olaria"]] as const)
+      await addTeamPick(db, id, pid, t);
+    await banTeam(db, id, a, "Tabajara");
+    await banTeam(db, id, b, "Olaria");
+    await drawRemainingTeams(db, id);
+    await startEdition(db, id);
+    const entry = (await view(id)).entries.find((e) => e.playerId === a)!;
+    expect((await redrawEntryTeam(db, entry.id)).team).toBe("Olaria");
+    expect((await redrawEntryTeam(db, entry.id)).team).toBe("Tabajara");
+    // Fica registrado, para a TV da escolha revelar a troca.
+    const st = choiceState([a, b], await listTeamChoices(db, id));
+    expect(st.redraws.map((r) => r.team)).toEqual(["Olaria", "Tabajara"]);
+    expect(st.teamOf.get(a)).toBe("Tabajara");
+    // Acabaram os banidos e a lista não tem mais ninguém livre.
+    await expect(redrawEntryTeam(db, entry.id)).rejects.toThrow(/Não sobrou time/);
   });
 
   it("refaz também o sorteio feito pela lista, sem passar pela TV", async () => {

@@ -15,8 +15,9 @@ import { GroupsEditor } from "@/components/GroupsEditor";
 import { KnockoutEditor } from "@/components/KnockoutEditor";
 import { KnockoutPhases } from "@/components/KnockoutPhases";
 import { LateEntryForm } from "@/components/LateEntryForm";
+import { RedrawTeamButton } from "@/components/RedrawTeamButton";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { ChevronIcon } from "@/components/icons";
+import { ChevronIcon, ShuffleIcon } from "@/components/icons";
 import { Disclosure, PageTitle } from "@/components/ui";
 import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
@@ -122,6 +123,17 @@ export default async function EditionSettingsPage(
               <p className="text-body text-muted">
                 Troca só o time: jogos, placares e grupos continuam como estão.
               </p>
+              {edition.status === "andamento" && (
+                <p className="text-body text-muted">
+                  O time sorteado não tem no jogo? Toque em{" "}
+                  <ShuffleIcon
+                    width={18}
+                    height={18}
+                    className="inline align-text-bottom text-accent"
+                  />{" "}
+                  ao lado do jogador para sortear outro.
+                </p>
+              )}
               <ul className="flex flex-col gap-2">
                 {byName.map((e) => (
                   <li
@@ -131,21 +143,32 @@ export default async function EditionSettingsPage(
                     <span className="min-w-0 font-black sm:w-32 sm:truncate">
                       {e.player.name}
                     </span>
-                    <EntryControls
-                      // recria o estado quando o time muda no servidor
-                      key={`${e.id}:${e.teamId}`}
-                      entryId={e.id}
-                      playerName={e.player.name}
-                      team={e.team?.name ?? null}
-                      result={e.result}
-                      manual={false}
-                      useTeams
-                      removable={false}
-                      knownTeams={knownTeams}
-                      takenTeams={entries
-                        .filter((x) => x.id !== e.id && x.team)
-                        .map((x) => x.team!.name)}
-                    />
+                    <div className="flex min-w-0 flex-wrap items-start gap-2 sm:items-center">
+                      <div className="min-w-0 flex-1 sm:flex-none">
+                        <EntryControls
+                          // recria o estado quando o time muda no servidor
+                          key={`${e.id}:${e.teamId}`}
+                          entryId={e.id}
+                          playerName={e.player.name}
+                          team={e.team?.name ?? null}
+                          result={e.result}
+                          manual={false}
+                          useTeams
+                          removable={false}
+                          knownTeams={knownTeams}
+                          takenTeams={entries
+                            .filter((x) => x.id !== e.id && x.team)
+                            .map((x) => x.team!.name)}
+                        />
+                      </div>
+                      {edition.status === "andamento" && e.team && (
+                        <RedrawTeamButton
+                          entryId={e.id}
+                          playerName={e.player.name}
+                          team={e.team.name}
+                        />
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

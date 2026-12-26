@@ -304,6 +304,17 @@ export async function resetTeamDrawAction(editionId: number) {
   return run(() => svc.resetTeamDraw(getDb(), editionId));
 }
 
+/** Sorteia outro time para um participante cujo time não tem no jogo. */
+export async function redrawEntryTeamAction(
+  entryId: number,
+): Promise<{ error?: string; redraw?: svc.EntryRedraw }> {
+  let redraw: svc.EntryRedraw | undefined;
+  const state = await run(async () => {
+    redraw = await svc.redrawEntryTeam(getDb(), entryId);
+  });
+  return state?.error ? { error: state.error } : { redraw };
+}
+
 /** Refaz o sorteio dos times com a tabela já gerada (antes do 1º placar). */
 export async function redoTeamDrawAction(
   editionId: number,

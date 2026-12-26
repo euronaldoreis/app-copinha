@@ -987,6 +987,87 @@ export async function redrawFromBans(
   });
 }
 
+export interface EntryRedraw {
+  player: LateEntryResult["player"];
+  /** Time que saiu, por não ter no jogo. */
+  previous: string;
+  team: string;
+  /** Times que estavam na urna (inclui o sorteado). */
+  drawnFrom: string[];
+}
+
+/**
+ * Time de um participante que não tem no jogo: sorteia outro só para ele, com
+ * a edição em andamento e mesmo já com placares (muda só o time). Se os times
+ * saíram da escolha, entra o último banido livre, como em redrawFromBans; sem
+ * banidos, sorteia entre os times da lista que ninguém pegou. O time que não
+ * tem no jogo sai da lista, para não cair para mais ninguém.
+ */
+export async function redrawEntryTeam(db: Db, entryId: number): Promise<EntryRedraw> {
+  const entry = await getEntry(db, entryId);
+  const { editionId, playerId } = entry;
+  const edition = await getEdition(db, editionId);
+  if (!edition.useTeams)
+    throw new UserError("Esta edição é só com os jogadores, sem times.");
+  if (edition.status !== "andamento")
+    throw new UserError("Só dá para sortear outro time com a edição em andamento.");
+  const rows = await db
+    .select({ playerId: entries.playerId, team: teams.name })
+    .from(entries)
+    .innerJoin(teams, eq(entries.teamId, teams.id))
+    .where(eq(entries.editionId, editionId));
+  const previous = rows.find((r) => r.playerId === playerId)?.team;
+  if (!previous) throw new UserError("Esse participante ainda não tem time.");
+
+  const inUse = new Set(rows.map((r) => foldTeam(r.team)));
+  const isFree = (t: string) => !inUse.has(foldTeam(t));
+  const choices = await listTeamChoices(db, editionId);
+  const { order: playerIds } = choiceTurnOrder(await loadAll(db), editionId);
+  const bans = choiceState(playerIds, choices).redrawPool.filter(isFree);
+  const drawnFrom = bans.length ? bans : cleanTeamList(edition.teamPool).filter(isFree);
+  if (drawnFrom.length === 0)
+    throw new UserError(
+      "Não sobrou time para sortear. Digite outro time no campo do jogador e salve.",
+    );
+  const picked = bans.length ? bans[0] : shuffle(drawnFrom)[0];
+
+  const [player] = await db.select().from(players).where(eq(players.id, playerId));
+  const team = await db.transaction(async (tx) => {
+    const row = await ensureTeam(tx, picked);
+    await tx.update(entries).set({ teamId: row.id }).where(eq(entries.id, entryId));
+    // Na lista, o time novo ocupa o lugar do que não tem no jogo.
+    await tx
+      .update(editions)
+      .set({
+        teamPool: cleanTeamList([
+          ...edition.teamPool.filter(
+            (t) => foldTeam(t) !== foldTeam(previous) && foldTeam(t) !== foldTeam(row.name),
+          ),
+          row.name,
+        ]),
+      })
+      .where(eq(editions.id, editionId));
+    // Registrado na escolha, a TV dela também revela a troca.
+    if (choices.some((c) => c.kind === "sorteio"))
+      await tx
+        .insert(teamChoices)
+        .values({ editionId, playerId, kind: "resorteio", team: row.name });
+    return row.name;
+  });
+  return {
+    player: {
+      id: player.id,
+      name: player.name,
+      photoUrl: player.photoUrl,
+      avatar: parseAvatar(player.avatar),
+    },
+    previous,
+    team,
+    // Com a grafia gravada, para a roleta parar no time certo.
+    drawnFrom: drawnFrom.map((t) => (t === picked ? team : t)),
+  };
+}
+
 async function getEntry(db: Db, entryId: number) {
   const [entry] = await db
     .select()
