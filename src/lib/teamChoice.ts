@@ -29,6 +29,27 @@ export const foldTeam = (s: string) =>
     .trim();
 
 /**
+ * Times livres com a edição em andamento: os da lista do sorteio que ninguém
+ * pegou (`free`) e os banidos que não estão com ninguém (`banned`). Quem já
+ * saiu num sorteio e não está com ninguém foi trocado por não ter no jogo:
+ * não volta.
+ */
+export function leftoverTeams(
+  teamPool: string[],
+  taken: string[],
+  state: Pick<ChoiceState, "draws" | "redraws" | "redrawPool">,
+): { free: string[]; banned: string[] } {
+  const drawn = [...state.draws, ...state.redraws].map((r) => r.team);
+  const seen = new Set([...taken, ...drawn].map(foldTeam));
+  const unseen = (t: string) => {
+    if (seen.has(foldTeam(t))) return false;
+    seen.add(foldTeam(t));
+    return true;
+  };
+  return { free: teamPool.filter(unseen), banned: state.redrawPool.filter(unseen) };
+}
+
+/**
  * Ordem de quem escolhe e bane: a colocação na edição anterior (`previous`,
  * do campeão para baixo). Quem não jogou a anterior ou é estreante vai por
  * último, na ordem de inscrição.

@@ -9,14 +9,23 @@ import { matches } from "@/db/schema";
 import {
   UserError,
   addLateEntry,
+  addTeamPick,
+  banTeam,
+  choiceTurnOrder,
   createEdition,
   createPlayer,
+  drawRemainingTeams,
   drawTeams,
+  editionLeftovers,
   editionView,
   loadAll,
+  redoTeamDraw,
+  redrawEntryTeam,
+  redrawFromBans,
   saveMatchResult,
   startEdition,
 } from "@/lib/services";
+import { leftoverTeams } from "@/lib/teamChoice";
 import {
   planLateEntry,
   planMatches,
@@ -152,7 +161,7 @@ describe("jogos de quem entra no meio", () => {
 describe("incluir participante com a edição em andamento", () => {
   const dir = mkdtempSync(join(tmpdir(), "copinha-late-"));
   const db = createDb(`file:${join(dir, "test.db").replace(/\\/g, "/")}`);
-  let ids: number[] = [];
+  const ids: number[] = [];
 
   beforeAll(async () => {
     await migrate(db, { migrationsFolder: "./drizzle" });
@@ -343,6 +352,68 @@ describe("incluir participante com a edição em andamento", () => {
     await expect(
       addLateEntry(db, edId, { newName: "Lia", drawTeam: true }),
     ).rejects.toThrow(/Não sobrou/);
+  });
+
+  it("sorteia entre as sobras e os banidos da escolha dos times", async () => {
+    const ed = await createEdition(db, {
+      name: "Copinha dos banidos",
+      number: 90,
+      game: "FIFA",
+      playedOn: "2026-12-26",
+      useTeams: true,
+      config: { ...base, format: "liga", groupsCount: 0, qualifiers: 0 },
+      playerIds: ids.slice(0, 3),
+    });
+    const order = choiceTurnOrder(await loadAll(db), ed.id).order;
+    const picks = [["Ajax", "Bari"], ["Celta", "Dijon"], ["Everton", "Fulham"]];
+    for (const [i, two] of picks.entries())
+      for (const t of two) await addTeamPick(db, ed.id, order[i], t);
+    for (const [i, two] of picks.entries()) await banTeam(db, ed.id, order[i], two[1]);
+    await drawRemainingTeams(db, ed.id);
+    await startEdition(db, ed.id);
+    const now = async () => editionView(await loadAll(db), ed.id)!;
+    const leftovers = async () => editionLeftovers(db, (await now()).edition);
+    const teamOf = async (pid: number) =>
+      (await now()).entries.find((e) => e.playerId === pid)!.team!.name;
+
+    // Na escolha não sobra time: só os banidos podem ir para quem entra.
+    expect(await leftovers()).toEqual({ free: [], banned: ["Fulham", "Dijon", "Bari"] });
+    const enter = (i: number, includeBanned: boolean) =>
+      addLateEntry(db, ed.id, { playerId: ids[i], drawTeam: true, includeBanned });
+    await expect(enter(3, false)).rejects.toThrow(/Não sobrou nenhum time do sorteio/);
+
+    // Time trocado por não ter no jogo não volta como sobra.
+    const missing = await teamOf(order[0]);
+    await redrawFromBans(db, ed.id, [order[0]]);
+    expect(await leftovers()).toEqual({ free: [], banned: ["Dijon", "Bari"] });
+
+    const res = await enter(3, true);
+    expect(res.drawnFrom).toEqual(["Dijon", "Bari"]);
+    expect(res.drawnFrom).toContain(res.team);
+    expect(await teamOf(ids[3])).toBe(res.team);
+    const last = ["Dijon", "Bari"].find((t) => t !== res.team)!;
+    expect(await leftovers()).toEqual({ free: [], banned: [last] });
+
+    // O time de quem entrou também não tem no jogo: vai o último, e ele não volta.
+    const late = (await now()).entries.find((e) => e.playerId === ids[3])!;
+    expect((await redrawEntryTeam(db, late.id)).team).toBe(last);
+    expect(await leftovers()).toEqual({ free: [], banned: [] });
+    await expect(enter(4, true)).rejects.toThrow(/nem entre os banidos/);
+
+    // Nem depois de refazer o sorteio.
+    await redoTeamDraw(db, ed.id);
+    expect((await leftovers()).free).not.toContain(missing);
+  });
+
+  it("com sobras na lista, a urna junta as duas", () => {
+    const row = (team: string) => ({ id: 1, playerId: 1, kind: "sorteio", team });
+    expect(
+      leftoverTeams(["Íbis", "Bangu", "Olaria"], ["ibis"], {
+        draws: [row("Olaria")],
+        redraws: [],
+        redrawPool: ["Milan", "BANGU"],
+      }),
+    ).toEqual({ free: ["Bangu"], banned: ["Milan"] });
   });
 
   it("time escolhido não vem como sorteio", async () => {

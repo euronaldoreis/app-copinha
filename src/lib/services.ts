@@ -36,6 +36,7 @@ import {
   BANS_PER_PLAYER,
   PICKS_PER_PLAYER,
   choiceState,
+  leftoverTeams,
   turnOrder,
   foldTeam,
 } from "./teamChoice";
@@ -908,7 +909,20 @@ export async function redoTeamDraw(
   // Quem entrou depois da escolha não citou times: aí a TV dela não revela.
   const { order: playerIds } = choiceTurnOrder(await loadAll(db), editionId);
   const onTv = choiceState(playerIds, choices).phase === "concluida";
+  // O registro dos sorteios recomeça: o time que tinha sido trocado por não ter
+  // no jogo sai da lista, para não parecer que sobrou.
+  const held = new Set(rows.map((r) => foldTeam(r.teamName)));
+  const dropped = new Set(
+    choices
+      .filter((c) => kinds.includes(c.kind) && !held.has(foldTeam(c.team)))
+      .map((c) => foldTeam(c.team)),
+  );
   return db.transaction(async (tx) => {
+    if (dropped.size)
+      await tx
+        .update(editions)
+        .set({ teamPool: edition.teamPool.filter((t) => !dropped.has(foldTeam(t))) })
+        .where(eq(editions.id, editionId));
     if (fromChoice)
       await tx
         .delete(teamChoices)
@@ -1020,12 +1034,9 @@ export async function redrawEntryTeam(db: Db, entryId: number): Promise<EntryRed
   const previous = rows.find((r) => r.playerId === playerId)?.team;
   if (!previous) throw new UserError("Esse participante ainda não tem time.");
 
-  const inUse = new Set(rows.map((r) => foldTeam(r.team)));
-  const isFree = (t: string) => !inUse.has(foldTeam(t));
   const choices = await listTeamChoices(db, editionId);
-  const { order: playerIds } = choiceTurnOrder(await loadAll(db), editionId);
-  const bans = choiceState(playerIds, choices).redrawPool.filter(isFree);
-  const drawnFrom = bans.length ? bans : cleanTeamList(edition.teamPool).filter(isFree);
+  const { free, banned: bans } = await editionLeftovers(db, edition);
+  const drawnFrom = bans.length ? bans : free;
   if (drawnFrom.length === 0)
     throw new UserError(
       "Não sobrou time para sortear. Digite outro time no campo do jogador e salve.",
@@ -1718,6 +1729,25 @@ export async function setEntryGroups(
 /** Ordem das fases na lista de jogos da edição. */
 const STAGE_ORDER: Record<Stage, number> = { grupo: 0, repescagem: 1, mata: 2, terceiro: 3 };
 
+/** Times que sobraram do sorteio e banidos que não estão com ninguém. */
+export async function editionLeftovers(db: Db, edition: Edition) {
+  const [rows, choices, data] = await Promise.all([
+    db
+      .select({ team: teams.name })
+      .from(entries)
+      .innerJoin(teams, eq(entries.teamId, teams.id))
+      .where(eq(entries.editionId, edition.id)),
+    listTeamChoices(db, edition.id),
+    loadAll(db),
+  ]);
+  const { order } = choiceTurnOrder(data, edition.id);
+  return leftoverTeams(
+    cleanTeamList(edition.teamPool),
+    rows.map((r) => r.team),
+    choiceState(order, choices),
+  );
+}
+
 export interface LateEntryInput {
   /** Jogador já cadastrado... */
   playerId?: number | null;
@@ -1729,6 +1759,8 @@ export interface LateEntryInput {
   team?: unknown;
   /** ...ou sortear entre os times do sorteio que ninguém pegou. */
   drawTeam?: boolean;
+  /** No sorteio, os banidos da escolha dos times também entram na urna. */
+  includeBanned?: boolean;
 }
 
 /** Quem entrou no meio da edição e, se o time foi sorteado, a urna do sorteio. */
@@ -1809,21 +1841,19 @@ export async function addLateEntry(
   // Time: escolhido ou sorteado entre os do sorteio que ninguém pegou.
   let teamName = clean(input.team, 60);
   let drawnFrom: string[] | null = null;
+  let wasBanned = false;
   if (edition.useTeams && input.drawTeam) {
-    const taken = new Set(
-      (await db.select().from(teams))
-        .filter((t) => current.some((e) => e.teamId === t.id))
-        .map((t) => t.name.toLocaleLowerCase("pt-BR")),
-    );
-    const free = [...new Set(edition.teamPool)].filter(
-      (t) => !taken.has(t.toLocaleLowerCase("pt-BR")),
-    );
-    if (free.length === 0)
+    const { free, banned } = await editionLeftovers(db, edition);
+    const urn = input.includeBanned ? [...free, ...banned] : free;
+    if (urn.length === 0)
       throw new UserError(
-        "Não sobrou nenhum time do sorteio. Digite o time do novo participante.",
+        input.includeBanned
+          ? "Não sobrou nenhum time, nem entre os banidos. Digite o time do novo participante."
+          : "Não sobrou nenhum time do sorteio. Digite o time do novo participante.",
       );
-    teamName = free[Math.floor(Math.random() * free.length)];
-    drawnFrom = free;
+    teamName = shuffle(urn)[0];
+    drawnFrom = urn;
+    wasBanned = banned.includes(teamName);
   }
   if (edition.useTeams && !teamName) throw new UserError("Escolha o time do novo participante.");
   if (!edition.useTeams && teamName)
@@ -1857,6 +1887,12 @@ export async function addLateEntry(
     );
     if (planned.length)
       await tx.insert(matches).values(planned.map((m) => ({ ...m, editionId })));
+    // Banido que foi para alguém: fica registrado, para não ser sorteado de
+    // novo se depois ele for trocado por não ter no jogo.
+    if (wasBanned)
+      await tx
+        .insert(teamChoices)
+        .values({ editionId, playerId: pid, kind: "resorteio", team: teamName });
     return planned.length;
   });
   // O mata-mata volta a esperar o fim da fase de grupos.

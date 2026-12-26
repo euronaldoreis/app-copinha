@@ -8,7 +8,8 @@ import { TeamDrawReveal } from "./TeamDrawReveal";
 
 /**
  * Incluir alguém com a edição em andamento. Nas edições com times, o padrão é
- * sortear entre os times que sobraram, com a roleta na tela.
+ * sortear entre os times que sobraram, com a roleta na tela. Se houve
+ * banimento, os banidos também podem entrar na urna.
  */
 export function LateEntryForm({
   editionId,
@@ -16,6 +17,7 @@ export function LateEntryForm({
   liga,
   useTeams,
   freeTeams,
+  bannedTeams,
   players,
 }: {
   editionId: number;
@@ -25,6 +27,8 @@ export function LateEntryForm({
   useTeams: boolean;
   /** Times do sorteio que ninguém pegou. */
   freeTeams: string[];
+  /** Banidos na escolha dos times que não estão com ninguém. */
+  bannedTeams: string[];
   /** Jogadores cadastrados que ainda não estão na edição. */
   players: { id: number; name: string }[];
 }) {
@@ -32,9 +36,27 @@ export function LateEntryForm({
     addLateEntryAction,
     null,
   );
-  const [mode, setMode] = useState<"sortear" | "escolher">(
-    freeTeams.length ? "sortear" : "escolher",
-  );
+  // Sobras, sobras + banidos, ou digitar o time. Só aparece o que tem time.
+  const urns = [
+    {
+      value: "sortear",
+      label: "Sortear entre os que sobraram",
+      teams: freeTeams,
+    },
+    {
+      value: "banidos",
+      label: freeTeams.length
+        ? "Sortear entre os que sobraram e os banidos"
+        : "Sortear entre os banidos",
+      teams: bannedTeams.length ? [...freeTeams, ...bannedTeams] : [],
+    },
+  ].filter((u) => u.teams.length > 0);
+  const [chosenMode, setMode] = useState<string | null>(null);
+  // A urna escolhida pode ter esvaziado depois de uma inclusão.
+  const mode =
+    chosenMode === "escolher" || urns.some((u) => u.value === chosenMode)
+      ? chosenMode
+      : (urns[0]?.value ?? "escolher");
   // Roleta já vista (pelo `at` da inclusão), para não abrir de novo.
   const [closedAt, setClosedAt] = useState<number | undefined>(undefined);
   const formRef = useRef<HTMLFormElement>(null);
@@ -52,8 +74,8 @@ export function LateEntryForm({
       ? state.result
       : null;
 
-  // Sem times sobrando, só dá para escolher.
-  const drawing = useTeams && mode === "sortear" && freeTeams.length > 0;
+  const urn = useTeams ? urns.find((u) => u.value === mode) : undefined;
+  const drawing = urn != null;
   const done = state?.ok && state.result;
 
   return (
@@ -103,35 +125,35 @@ export function LateEntryForm({
           {useTeams && (
             <fieldset className="flex flex-col gap-2">
               <legend className="label">Time</legend>
-              {freeTeams.length > 0 && (
+              {urns.length > 0 && (
                 <div className="flex flex-wrap gap-1">
-                  <label className="chip cursor-pointer has-checked:bg-wash has-checked:font-semibold has-checked:text-ink">
-                    <input
-                      type="radio"
-                      name="teamMode"
-                      value="sortear"
-                      checked={mode === "sortear"}
-                      onChange={() => setMode("sortear")}
-                      className="sr-only"
-                    />
-                    Sortear entre os que sobraram ({freeTeams.length})
-                  </label>
-                  <label className="chip cursor-pointer has-checked:bg-wash has-checked:font-semibold has-checked:text-ink">
-                    <input
-                      type="radio"
-                      name="teamMode"
-                      value="escolher"
-                      checked={mode === "escolher"}
-                      onChange={() => setMode("escolher")}
-                      className="sr-only"
-                    />
-                    Escolher o time
-                  </label>
+                  {[
+                    ...urns.map((u) => ({
+                      value: u.value,
+                      text: `${u.label} (${u.teams.length})`,
+                    })),
+                    { value: "escolher", text: "Escolher o time" },
+                  ].map((o) => (
+                    <label
+                      key={o.value}
+                      className="chip h-auto cursor-pointer whitespace-normal py-1.5 leading-tight has-checked:font-semibold"
+                    >
+                      <input
+                        type="radio"
+                        name="teamMode"
+                        value={o.value}
+                        checked={mode === o.value}
+                        onChange={() => setMode(o.value)}
+                        className="sr-only"
+                      />
+                      {o.text}
+                    </label>
+                  ))}
                 </div>
               )}
-              {drawing ? (
+              {urn ? (
                 <p className="text-body text-muted">
-                  Na urna: {freeTeams.join(", ")}.
+                  Na urna: {urn.teams.join(", ")}.
                 </p>
               ) : (
                 <>
@@ -145,7 +167,7 @@ export function LateEntryForm({
                     placeholder="Nome do time"
                   />
                   <datalist id="late-entry-teams">
-                    {freeTeams.map((t) => (
+                    {[...freeTeams, ...bannedTeams].map((t) => (
                       <option key={t} value={t} />
                     ))}
                   </datalist>
