@@ -4,6 +4,7 @@ import { roundLabel } from "@/lib/labels";
 import type { EntryView } from "@/lib/services";
 import { Avatar } from "./Avatar";
 import { Trophy3D } from "./icons3d";
+import { DimForPlayers } from "./PlayerFilter";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -73,14 +74,18 @@ export function KnockoutBracket({
 
   const card = (m: Match | undefined, i: number, extra = "") =>
     m ? (
-      <BracketCard
-        match={m}
-        entries={entries}
-        number={numbers.get(m.id)}
-        source={shortSource}
-        className={extra}
-        index={i}
-      />
+      <DimForPlayers
+        ids={[m.homeEntryId, m.awayEntryId].flatMap((id) => entries.get(id ?? -1)?.playerId ?? [])}
+      >
+        <BracketCard
+          match={m}
+          entries={entries}
+          number={numbers.get(m.id)}
+          source={shortSource}
+          className={extra}
+          index={i}
+        />
+      </DimForPlayers>
     ) : (
       // folga: o cabeça de chave passa direto para a fase seguinte
       <span className="bk-bye" aria-hidden="true" />

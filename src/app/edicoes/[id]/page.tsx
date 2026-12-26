@@ -12,6 +12,7 @@ import { EntryControls } from "@/components/EntryControls";
 import { DrawReplayButton, StartPanel } from "@/components/GroupDraw";
 import { Tabs, type TabItem } from "@/components/Tabs";
 import { MatchCard, type MatchSide } from "@/components/MatchCard";
+import { ForPlayers, PlayerFilter, PlayerFilterBar } from "@/components/PlayerFilter";
 import { StandingsTable } from "@/components/StandingsTable";
 import { StandingsToggle } from "@/components/StandingsToggle";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
@@ -109,6 +110,13 @@ function Podium({ view }: { view: EditionView }) {
   );
 }
 
+/** Quem joga a partida (vagas ainda sem dono ficam de fora). */
+function playersOf(view: EditionView, m: Match) {
+  return view.entries
+    .filter((e) => e.id === m.homeEntryId || e.id === m.awayEntryId)
+    .map((e) => e.playerId);
+}
+
 function MatchList({
   matches,
   view,
@@ -152,8 +160,9 @@ function MatchList({
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {matches.map((m, i) => (
-        <div
+        <ForPlayers
           key={m.id}
+          ids={playersOf(view, m)}
           className="anim-pop"
           style={{ "--i": Math.min(i, 10) } as CSSProperties}
         >
@@ -181,7 +190,7 @@ function MatchList({
             admin={admin}
             forecast={forecast(m)}
           />
-        </div>
+        </ForPlayers>
       ))}
     </div>
   );
@@ -196,12 +205,15 @@ function Tournament({
   admin,
   replay,
   elo,
+  myId,
 }: {
   view: EditionView;
   admin: boolean;
   elo: Elo;
   /** Sorteio dos grupos, para rever a animação (null = não há). */
   replay: GroupDrawItem[] | null;
+  /** Jogador com sessão: vem primeiro no filtro. */
+  myId: number | null;
 }) {
   const { edition, entries, matches } = view;
   const totalRounds = knockoutRounds(matches);
@@ -322,7 +334,11 @@ function Tournament({
   if (stages.length > 0) {
     const stageList = (list: typeof stages) =>
       list.map((s) => (
-            <div key={s.label} className="mt-5 first:mt-0">
+            <ForPlayers
+              key={s.label}
+              ids={s.matches.flatMap((m) => playersOf(view, m))}
+              className="mt-5 first:mt-0"
+            >
               <SubHeading>{s.label}</SubHeading>
               {s.label === "Repescagem" && (
                 <p className="mb-3 text-body text-muted">
@@ -356,35 +372,43 @@ function Tournament({
                 elo={elo}
                 label={stageLabel(s.label)}
               />
-            </div>
+            </ForPlayers>
           ));
     const hasBracket = knockout.some((m) => m.stage === "mata");
     tabs.push({
       id: "mata",
       label: "Mata-mata",
       icon: <TrophyIcon width={18} height={18} />,
-      content: hasBracket ? (
-        <KnockoutViews
-          list={stageList(stages)}
-          bracket={
-            <>
-              {/* a repescagem não entra na árvore: fica em lista, em cima */}
-              {stageList(stages.filter((s) => s.label === "Repescagem"))}
-              {stages.some((s) => s.label === "Repescagem") && (
-                <SubHeading>Chave</SubHeading>
-              )}
-              <KnockoutBracket
-                matches={knockout.filter((m) => m.stage !== "repescagem")}
-                entries={entryById}
-                totalRounds={totalRounds}
-                numbers={numbers}
-                format={edition.format}
-              />
-            </>
-          }
-        />
-      ) : (
-        <>{stageList(stages)}</>
+      content: (
+        <>
+          <PlayerFilterBar
+            games={knockout.map((m) => playersOf(view, m))}
+            where="no mata-mata"
+          />
+          {hasBracket ? (
+            <KnockoutViews
+              list={stageList(stages)}
+              bracket={
+                <>
+                  {/* a repescagem não entra na árvore: fica em lista, em cima */}
+                  {stageList(stages.filter((s) => s.label === "Repescagem"))}
+                  {stages.some((s) => s.label === "Repescagem") && (
+                    <SubHeading>Chave</SubHeading>
+                  )}
+                  <KnockoutBracket
+                    matches={knockout.filter((m) => m.stage !== "repescagem")}
+                    entries={entryById}
+                    totalRounds={totalRounds}
+                    numbers={numbers}
+                    format={edition.format}
+                  />
+                </>
+              }
+            />
+          ) : (
+            <>{stageList(stages)}</>
+          )}
+        </>
       ),
     });
   }
@@ -401,8 +425,16 @@ function Tournament({
               {pairingNote(edition.pairing, edition.crossGames)}
             </p>
           )}
+          <PlayerFilterBar
+            games={groupMatches.map((m) => playersOf(view, m))}
+            where={edition.format === "liga" ? "nas rodadas" : "na fase de grupos"}
+          />
           {rounds.map((round) => (
-            <div key={round} className="mt-5 first:mt-0">
+            <ForPlayers
+              key={round}
+              ids={roundMatches(round).flatMap((m) => playersOf(view, m))}
+              className="mt-5 first:mt-0"
+            >
               <SubHeading>Rodada {round}</SubHeading>
               <MatchList
                 matches={roundMatches(round)}
@@ -413,7 +445,7 @@ function Tournament({
                 elo={elo}
                 label={groupLabel}
               />
-            </div>
+            </ForPlayers>
           ))}
         </>
       ),
@@ -431,8 +463,28 @@ function Tournament({
 
   if (tabs.length === 0) return null;
   // Uma só parte (ex.: mata-mata puro): não precisa de abas.
-  if (tabs.length === 1) return <div className="mt-10">{tabs[0].content}</div>;
-  return <Tabs tabs={tabs} initial={initial} />;
+  return (
+    <PlayerFilter
+      players={entries
+        .map((e) => ({
+          id: e.playerId,
+          name: e.player.name,
+          photoUrl: e.player.photoUrl,
+          avatar: e.player.avatar,
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.id === myId) - Number(a.id === myId) ||
+            a.name.localeCompare(b.name, "pt-BR"),
+        )}
+    >
+      {tabs.length === 1 ? (
+        <div className="mt-10">{tabs[0].content}</div>
+      ) : (
+        <Tabs tabs={tabs} initial={initial} />
+      )}
+    </PlayerFilter>
+  );
 }
 
 function Participants({
@@ -627,6 +679,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
           admin={admin}
           replay={drawReplay(data, edition.id)}
           elo={computeElo(data)}
+          myId={myId}
         />
       )}
 
