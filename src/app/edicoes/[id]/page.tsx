@@ -178,6 +178,7 @@ function MatchList({
             awayScore={m.awayScore}
             homePens={m.homePens}
             awayPens={m.awayPens}
+            walkover={m.walkover}
             admin={admin}
             forecast={forecast(m)}
           />
