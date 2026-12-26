@@ -116,7 +116,8 @@ export function computeElo(data: AllData): Elo {
       const homeId = playerOf.get(m.homeEntryId ?? -1);
       const awayId = playerOf.get(m.awayEntryId ?? -1);
       if (!edition || homeId == null || awayId == null) return [];
-      if (m.homeScore == null || m.awayScore == null) return [];
+      // W.O. não diz nada sobre a força de ninguém.
+      if (m.homeScore == null || m.awayScore == null || m.walkover) return [];
       const totalRounds = rounds.get(edition.id) ?? 0;
       return [
         { m, edition, homeId, awayId, totalRounds, order: matchOrder(m, totalRounds) },

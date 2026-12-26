@@ -60,7 +60,9 @@ export function pct(rec: Record_) {
   return Math.round(((rec.wins * 3 + rec.draws) / (rec.played * 3)) * 100);
 }
 
+/** Jogo disputado de verdade: vitória por W.O. não conta gols nem estatísticas. */
 const isPlayed = (m: Match) =>
+  !m.walkover &&
   m.homeScore != null &&
   m.awayScore != null &&
   m.homeEntryId != null &&

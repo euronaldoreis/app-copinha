@@ -56,6 +56,7 @@ import {
   resolveKnockout,
   validateConfig,
   validateGroupSizes,
+  withdrawalPlan,
   type Format,
   type FormatConfig,
   type Pairing,
@@ -1448,6 +1449,8 @@ async function applyPlan(
   seeded: Seeded[],
 ) {
   const planned = planMatches(config, seeded);
+  // Tabela nova: quem já tinha saído começa fora dela, e todos os jogos dele são W.O.
+  const gone = await restartWithdrawals(tx, editionId);
   for (const e of seeded) {
     await tx
       .update(entries)
@@ -1462,6 +1465,20 @@ async function applyPlan(
     .update(editions)
     .set({ status: "andamento" })
     .where(eq(editions.id, editionId));
+  if (gone) await syncEdition(tx, editionId);
+}
+
+/**
+ * Com os jogos refeitos, quem saiu já classificado passa a contar como saída da
+ * fase de grupos: não ocupa mais vaga. Devolve se alguém tinha saído.
+ */
+async function restartWithdrawals(tx: Db, editionId: number) {
+  const rows = await tx
+    .update(entries)
+    .set({ withdrawnStage: "grupo", replacedBy: null })
+    .where(and(eq(entries.editionId, editionId), isNotNull(entries.withdrawnStage)))
+    .returning({ id: entries.id });
+  return rows.length > 0;
 }
 
 /** Quantos participantes há em cada grupo, na ordem A, B, C... */
@@ -1864,6 +1881,7 @@ export async function setKnockoutPhases(
     await tx
       .delete(matches)
       .where(and(eq(matches.editionId, editionId), ne(matches.stage, "grupo")));
+    await restartWithdrawals(tx, editionId);
     await tx
       .update(editions)
       .set({
@@ -1977,12 +1995,15 @@ export async function setKnockoutSlots(
         );
       if ((home ? match.homeEntryId : match.awayEntryId) === slot.entryId)
         continue;
+      if (entryRows.find((e) => e.id === slot.entryId)?.withdrawnStage)
+        throw new UserError("Esse participante saiu da competição. Escolha outro.");
       const change = changes.get(match.id) ?? {
         homeScore: null,
         awayScore: null,
         homePens: null,
         awayPens: null,
         playedAt: null,
+        walkover: false,
       };
       if (home)
         Object.assign(change, { homeEntryId: slot.entryId, homeSource: null });
@@ -2047,7 +2068,7 @@ export async function resetEdition(db: Db, editionId: number) {
     await tx.delete(matches).where(eq(matches.editionId, editionId));
     await tx
       .update(entries)
-      .set({ groupLabel: null, result: null })
+      .set({ groupLabel: null, result: null, withdrawnStage: null, replacedBy: null })
       .where(eq(entries.editionId, editionId));
     await tx
       .update(editions)
@@ -2083,13 +2104,14 @@ export async function syncEdition(db: Db, editionId: number) {
       .set({
         homeEntryId: c.homeEntryId,
         awayEntryId: c.awayEntryId,
-        ...(c.clearScore
+        ...(c.walkover || c.clearScore
           ? {
-              homeScore: null,
-              awayScore: null,
+              homeScore: c.walkover?.homeScore ?? null,
+              awayScore: c.walkover?.awayScore ?? null,
               homePens: null,
               awayPens: null,
               playedAt: null,
+              walkover: c.walkover != null,
             }
           : {}),
       })
@@ -2125,6 +2147,106 @@ export interface ScoreInput {
   awayPens?: unknown;
 }
 
+const WALKOVER_LOCKED =
+  "Esse jogo terminou em W.O. porque um dos dois saiu. Para lançar o placar, desfaça a saída em Configurações.";
+
+/**
+ * Um participante sai da competição com a edição em andamento. Os placares já
+ * lançados ficam e os jogos que faltam viram W.O. para os adversários. Com
+ * `substitute`, quem já estava classificado (e ainda não jogou o mata-mata) dá
+ * a vaga ao próximo da classificação, e os outros confrontos não mudam.
+ */
+export async function withdrawEntry(
+  db: Db,
+  entryId: number,
+  options: { substitute?: boolean } = {},
+) {
+  const entry = await getEntry(db, entryId);
+  const { editionId } = entry;
+  const edition = await getEdition(db, editionId);
+  if (edition.format === "manual" || edition.status !== "andamento")
+    throw new UserError(
+      "Só dá para registrar a saída com a edição em andamento. Antes da tabela, tire o jogador em Participantes.",
+    );
+  await db.transaction(async (tx) => {
+    const [entryRows, matchRows] = await Promise.all([
+      tx.select().from(entries).where(eq(entries.editionId, editionId)),
+      tx.select().from(matches).where(eq(matches.editionId, editionId)),
+    ]);
+    const plan = withdrawalPlan(entryRows, matchRows, entryId);
+    if (plan.problem) throw new UserError(plan.problem);
+    let replacedBy: number | null = null;
+    if (options.substitute && plan.stage === "mata") {
+      if (!plan.slot || plan.substituteId == null)
+        throw new UserError("Não há quem entre na vaga dele: registre como W.O.");
+      replacedBy = plan.substituteId;
+      await tx
+        .update(matches)
+        .set(
+          plan.slot.side === "home"
+            ? { homeEntryId: replacedBy, homeSource: null }
+            : { awayEntryId: replacedBy, awaySource: null },
+        )
+        .where(eq(matches.id, plan.slot.matchId));
+    }
+    await tx
+      .update(entries)
+      .set({ withdrawnStage: plan.stage, replacedBy })
+      .where(eq(entries.id, entryId));
+    await syncEdition(tx, editionId);
+  });
+}
+
+/**
+ * Desfaz a saída: os W.O. dele voltam a ser jogos por jogar e, se alguém tinha
+ * entrado na vaga, ela volta para ele. Recusa se isso apagaria o placar de
+ * algum jogo disputado depois da saída.
+ */
+export async function undoWithdrawal(db: Db, entryId: number) {
+  const entry = await getEntry(db, entryId);
+  if (!entry.withdrawnStage) throw new UserError("Esse participante não saiu da competição.");
+  const { editionId, replacedBy } = entry;
+  await db.transaction(async (tx) => {
+    const rowsNow = () => tx.select().from(matches).where(eq(matches.editionId, editionId));
+    const real = (list: Match[]) => list.filter((m) => m.homeScore != null && !m.walkover).length;
+    const before = await rowsNow();
+    if (replacedBy != null) {
+      const slot = before.find(
+        (m) =>
+          (m.stage === "repescagem" || (m.stage === "mata" && m.round === 1)) &&
+          (m.homeEntryId === replacedBy || m.awayEntryId === replacedBy),
+      );
+      if (!slot)
+        throw new UserError(
+          "A vaga dele já passou para outro jogador. Desfaça primeiro a saída de quem entrou no lugar, ou ajuste em Confrontos do mata-mata.",
+        );
+      await tx
+        .update(matches)
+        .set({
+          ...(slot.homeEntryId === replacedBy
+            ? { homeEntryId: entryId, homeSource: null }
+            : { awayEntryId: entryId, awaySource: null }),
+          homeScore: null,
+          awayScore: null,
+          homePens: null,
+          awayPens: null,
+          playedAt: null,
+          walkover: false,
+        })
+        .where(eq(matches.id, slot.id));
+    }
+    await tx
+      .update(entries)
+      .set({ withdrawnStage: null, replacedBy: null })
+      .where(eq(entries.id, entryId));
+    await syncEdition(tx, editionId);
+    if (real(await rowsNow()) < real(before))
+      throw new UserError(
+        "Já teve jogo disputado por causa dessa saída, e desfazer apagaria o placar dele. Apague antes esses placares.",
+      );
+  });
+}
+
 function parseScore(value: unknown, what: string) {
   const text = String(value ?? "").trim();
   const n = Number(text);
@@ -2145,6 +2267,7 @@ export async function saveMatchResult(
   if (!match) throw new UserError("Jogo não encontrado.");
   if (match.homeEntryId == null || match.awayEntryId == null)
     throw new UserError("Este confronto ainda não está definido.");
+  if (match.walkover) throw new UserError(WALKOVER_LOCKED);
 
   const homeScore = parseScore(input.homeScore, "o placar");
   const awayScore = parseScore(input.awayScore, "o placar");
@@ -2178,6 +2301,7 @@ export async function clearMatchResult(db: Db, matchId: number) {
     .from(matches)
     .where(eq(matches.id, matchId));
   if (!match) throw new UserError("Jogo não encontrado.");
+  if (match.walkover) throw new UserError(WALKOVER_LOCKED);
   await db.transaction(async (tx) => {
     await tx
       .update(matches)

@@ -15,6 +15,7 @@ import { GroupsEditor } from "@/components/GroupsEditor";
 import { KnockoutEditor } from "@/components/KnockoutEditor";
 import { KnockoutPhases } from "@/components/KnockoutPhases";
 import { LateEntryForm } from "@/components/LateEntryForm";
+import { WithdrawForm } from "@/components/WithdrawForm";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ChevronIcon } from "@/components/icons";
 import { Disclosure, PageTitle } from "@/components/ui";
@@ -22,7 +23,12 @@ import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
 import { configOf, editionView, listPlayers } from "@/lib/services";
-import { GROUP_LABELS, knockoutRounds, type Format } from "@/lib/tournament";
+import {
+  GROUP_LABELS,
+  knockoutRounds,
+  withdrawalPlan,
+  type Format,
+} from "@/lib/tournament";
 
 export const metadata: Metadata = { title: "Configurações da edição" };
 
@@ -64,6 +70,35 @@ export default async function EditionSettingsPage(
   const byName = [...entries].sort((a, b) =>
     a.player.name.localeCompare(b.player.name, "pt-BR"),
   );
+
+  // Saída no meio da edição: quem ainda pode sair e o que acontece com cada um.
+  const nameOf = (entryId: number | null) =>
+    entries.find((e) => e.id === entryId)?.player.name ?? null;
+  const canLeave =
+    edition.status === "andamento"
+      ? byName.flatMap((e) => {
+          const plan = withdrawalPlan(entries, matches, e.id);
+          return plan.problem
+            ? []
+            : [
+                {
+                  entryId: e.id,
+                  name: e.player.name,
+                  stage: plan.stage,
+                  pending: plan.pending,
+                  opponent: nameOf(plan.opponentId),
+                  substitute: nameOf(plan.substituteId),
+                },
+              ];
+        })
+      : [];
+  const left = byName
+    .filter((e) => e.withdrawnStage)
+    .map((e) => ({
+      entryId: e.id,
+      name: e.player.name,
+      replacedBy: nameOf(e.replacedBy),
+    }));
 
   return (
     <>
@@ -180,6 +215,16 @@ export default async function EditionSettingsPage(
           </Disclosure>
         )}
 
+        {(canLeave.length > 0 || left.length > 0) && (
+          <Disclosure title="Saída de jogador">
+            <WithdrawForm
+              players={canLeave}
+              left={left}
+              knockout={format !== "mata" && knockoutRounds(matches) > 0}
+            />
+          </Disclosure>
+        )}
+
         {setup && edition.useTeams && (
           <Disclosure title="Times do sorteio">
             <ActionForm
@@ -245,6 +290,7 @@ export default async function EditionSettingsPage(
                 id: e.id,
                 name: e.player.name,
                 team: e.team?.name ?? null,
+                left: e.withdrawnStage != null,
               }))}
             />
           </Disclosure>
