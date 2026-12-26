@@ -9,6 +9,8 @@ export interface MatchSide {
   team: string | null;
   photoUrl?: string | null;
   avatar?: AvatarLook | null;
+  /** Saiu da competição e perdeu este jogo por W.O.: leva o carimbo. */
+  left?: boolean;
 }
 
 /**

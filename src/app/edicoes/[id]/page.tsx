@@ -145,7 +145,7 @@ function MatchList({
     if (!home || !away) return null;
     return { chance: elo.chance(home.playerId, away.playerId, m.stage !== "grupo"), upset: null };
   };
-  const side = (entryId: number | null): MatchSide | null => {
+  const side = (entryId: number | null, walkover: boolean): MatchSide | null => {
     const e = entryId != null ? entryById.get(entryId) : null;
     return e
       ? {
@@ -154,6 +154,7 @@ function MatchList({
           team: view.edition.useTeams ? (e.team?.name ?? null) : null,
           photoUrl: e.player.photoUrl,
           avatar: e.player.avatar,
+          left: walkover && e.withdrawnStage != null,
         }
       : null;
   };
@@ -171,8 +172,8 @@ function MatchList({
             number={numbers.get(m.id) ?? 0}
             label={label(m)}
             knockout={m.stage !== "grupo"}
-            home={side(m.homeEntryId)}
-            away={side(m.awayEntryId)}
+            home={side(m.homeEntryId, m.walkover)}
+            away={side(m.awayEntryId, m.walkover)}
             homePlaceholder={sourceLabel(
               m.homeSource,
               view.edition.format,
