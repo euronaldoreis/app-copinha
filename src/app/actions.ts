@@ -295,6 +295,11 @@ export async function drawChoiceGroupsAction(editionId: number) {
   return run(() => svc.startEdition(getDb(), editionId));
 }
 
+/** Troca a tela das TVs abertas nesta edição: sorteio ou modo TV da edição. */
+export async function setTvViewAction(editionId: number, view: svc.TvView) {
+  return run(() => svc.setTvView(getDb(), editionId, view));
+}
+
 /** Sorteia de novo, entre os últimos banidos, para quem caiu com time que não tem no jogo. */
 export async function redrawFromBansAction(editionId: number, playerIds: number[]) {
   return run(() => svc.redrawFromBans(getDb(), editionId, playerIds));

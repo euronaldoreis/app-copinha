@@ -9,6 +9,7 @@ import {
 } from "@/components/ChampionParty";
 import { DrawPanel } from "@/components/DrawPanel";
 import { EntryControls } from "@/components/EntryControls";
+import { TvSwitch } from "@/components/TvSwitch";
 import { DrawReplayButton, StartPanel } from "@/components/GroupDraw";
 import { Tabs, type TabItem } from "@/components/Tabs";
 import { MatchCard, type MatchSide } from "@/components/MatchCard";
@@ -27,6 +28,7 @@ import {
 import { Empty, PageTitle, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import { TeamShield } from "@/components/TeamShield";
+import { getDb } from "@/db";
 import type { Match } from "@/db/schema";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
 import { tierOf } from "@/lib/tier";
@@ -50,6 +52,7 @@ import {
   editionView,
   type EditionView,
   type GroupDrawItem,
+  listTeamChoices,
 } from "@/lib/services";
 import { computeElo, type Elo } from "@/lib/elo";
 import {
@@ -620,6 +623,13 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
       : null;
   };
 
+  // Tabela recém-gerada depois do sorteio na TV: hora de trocar a tela dela.
+  const tvOnDraw =
+    admin &&
+    edition.status === "andamento" &&
+    played === 0 &&
+    (await listTeamChoices(getDb(), edition.id)).some((c) => c.kind === "sorteio");
+
   const withoutTeam = entries.filter((e) => e.teamId == null).length;
   const configProblem = setup
     ? validateConfig(configOf(edition), entries.length)
@@ -662,6 +672,15 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
       />
       {edition.notes && (
         <p className="-mt-4 mb-8 text-body text-muted">{edition.notes}</p>
+      )}
+
+      {tvOnDraw && (
+        <div className="card -mt-2 mb-8 flex flex-col gap-3 p-4">
+          <p className="text-body text-muted">
+            A TV ainda está na tela do sorteio? Troque por aqui para o modo TV da edição.
+          </p>
+          <TvSwitch editionId={edition.id} view={edition.tvView} />
+        </div>
       )}
 
       {/* Sempre presente, para notar o instante em que surge um campeão. */}

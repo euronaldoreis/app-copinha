@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useMemo,
-  useState,
-  useTransition,
-  type CSSProperties,
-} from "react";
-import { drawChoiceGroupsAction } from "@/app/actions";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { isMuted, setMuted, unlockAudio } from "@/lib/sfx";
 import {
   PICKS_PER_PLAYER,
@@ -19,12 +12,12 @@ import {
 } from "@/lib/teamChoice";
 import { Arcade } from "./Arcade";
 import { Avatar } from "./Avatar";
-import { ExpandIcon, ShuffleIcon } from "./icons";
+import { ExpandIcon } from "./icons";
 import { TeamShield } from "./TeamShield";
 import { ChoiceSteps } from "./TeamChoiceSteps";
 import type { ChoicePlayer } from "./TeamChoiceAdmin";
 import { TeamDrawReveal } from "./TeamDrawReveal";
-import { useWakeLock } from "./drawHooks";
+import { useTvRemote, useWakeLock, type TvRemote } from "./drawHooks";
 import { TvGroupDraw, usePreloadGroupDraw } from "./GroupDraw";
 import type { GroupDrawItem } from "@/lib/services";
 
@@ -78,7 +71,7 @@ export function TeamChoiceTv({
   choices,
   withGroups,
   groups,
-  canDraw,
+  remote,
 }: {
   editionId: number;
   editionName: string;
@@ -88,13 +81,14 @@ export function TeamChoiceTv({
   withGroups: boolean;
   /** Grupos sorteados, na ordem do sorteio (null enquanto não saíram). */
   groups: GroupDrawItem[] | null;
-  /** Admin na TV, com os grupos ainda por sortear. */
-  canDraw: boolean;
+  /** Pedido do admin para a TV trocar de tela. */
+  remote: TvRemote;
 }) {
   const router = useRouter();
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMutedState] = useState(false);
   useWakeLock();
+  useTvRemote(editionId, "sorteio", remote);
   usePreloadGroupDraw(withGroups);
 
   useEffect(() => {
@@ -107,7 +101,9 @@ export function TeamChoiceTv({
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement != null);
     document.addEventListener("fullscreenchange", sync);
-    // lido depois de montar, para não desencontrar do HTML do servidor
+    // lidos depois de montar, para não desencontrar do HTML do servidor; quem
+    // volta do modo TV da edição já pode estar em tela cheia
+    sync();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMutedState(isMuted());
     return () => document.removeEventListener("fullscreenchange", sync);
@@ -214,16 +210,6 @@ export function TeamChoiceTv({
   // do sorteio; até lá, a TV fica no estádio.
   const groupsShown = groupStage === "show" && groups != null;
 
-  const [drawingGroups, startDraw] = useTransition();
-  const [groupError, setGroupError] = useState<string | null>(null);
-  const drawGroups = () => {
-    unlockAudio();
-    startDraw(async () => {
-      const result = await drawChoiceGroupsAction(editionId);
-      setGroupError(result?.error ?? null);
-    });
-  };
-
   const last = drawPhase
     ? shownDraws.at(-1)
     : [...state.picks, ...state.bans].sort((a, b) => b.id - a.id)[0];
@@ -329,29 +315,11 @@ export function TeamChoiceTv({
               Grupos definidos! Que comece a Copinha!
             </p>
           ) : allShown ? (
-            <>
-              <p className="choice-tv-event">
-                {withGroups && hasGroups && !keepGroups
-                  ? "Todos os times sorteados! Agora, os grupos…"
-                  : "Todos os times sorteados!"}
-              </p>
-              {withGroups && canDraw && !hasGroups && (
-                <button
-                  type="button"
-                  className="btn btn-primary choice-tv-draw"
-                  onClick={drawGroups}
-                  disabled={drawingGroups}
-                >
-                  <ShuffleIcon width={22} height={22} />
-                  {drawingGroups ? "Sorteando..." : "Sortear grupos"}
-                </button>
-              )}
-              {groupError && !hasGroups && (
-                <p role="alert" className="choice-tv-event is-ban">
-                  {groupError}
-                </p>
-              )}
-            </>
+            <p className="choice-tv-event">
+              {withGroups && hasGroups && !keepGroups
+                ? "Todos os times sorteados! Agora, os grupos…"
+                : "Todos os times sorteados!"}
+            </p>
           ) : last ? (
             <p
               key={last.id}

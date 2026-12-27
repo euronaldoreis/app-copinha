@@ -303,6 +303,8 @@ export default async function EditionTvPage(
       title={edition.name}
       exitHref={`/edicoes/${edition.id}`}
       live={!finished}
+      editionId={edition.id}
+      remote={{ view: edition.tvView, seq: edition.tvSeq }}
     >
       <TvResultFlash result={flash} />
       {edition.status === "inscricoes" ? (

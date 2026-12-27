@@ -26,22 +26,14 @@ import { useConfirm } from "./ConfirmDialog";
 import { TeamAutocomplete } from "./TeamAutocomplete";
 import { TeamShield } from "./TeamShield";
 import { ChoiceSteps } from "./TeamChoiceSteps";
-import { ShuffleIcon } from "./icons";
+import { ShuffleIcon, TvIcon } from "./icons";
+import { TvSwitch } from "./TvSwitch";
 
 export interface ChoicePlayer {
   id: number;
   name: string;
   photoUrl: string | null;
   avatar: AvatarLook | null;
-}
-
-function TvIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2.5" y="4" width="19" height="13" rx="2" />
-      <path d="M8 21h8M12 17v4" />
-    </svg>
-  );
 }
 
 function UndoButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
@@ -71,6 +63,7 @@ export function TeamChoiceAdmin({
   withGroups,
   locked,
   canRedo,
+  tvView,
   players,
   choices,
   knownTeams,
@@ -84,6 +77,8 @@ export function TeamChoiceAdmin({
   locked: boolean;
   /** Com a tabela gerada e sem placar, ainda dá para refazer o sorteio. */
   canRedo: boolean;
+  /** Última tela que o admin mandou a TV mostrar. */
+  tvView: string | null;
   /** Já na ordem da vez. */
   players: ChoicePlayer[];
   choices: ChoiceRow[];
@@ -178,7 +173,11 @@ export function TeamChoiceAdmin({
   const redoDraw = async () => {
     const ok = await ask({
       title: "Refazer sorteio",
-      message: `Sortear de novo os times de todos os jogadores? ${withGroups ? "Grupos e jogos continuam" : "Os jogos continuam"} como estão. A TV revela o novo sorteio.`,
+      message: `Sortear de novo os times de todos os jogadores? ${withGroups ? "Grupos e jogos continuam" : "Os jogos continuam"} como estão. ${
+        tvView === "edicao"
+          ? "A TV está no modo da edição: para ela revelar o novo sorteio, volte antes para a tela do sorteio."
+          : "A TV revela o novo sorteio."
+      }`,
       confirmLabel: "Refazer",
       danger: true,
     });
@@ -217,7 +216,7 @@ export function TeamChoiceAdmin({
             target="_blank"
             className="btn"
           >
-            <TvIcon />
+            <TvIcon width={20} height={20} />
             Abrir na TV
           </Link>
           {choices.length > 0 && !locked && (
@@ -372,14 +371,15 @@ export function TeamChoiceAdmin({
           ) : (
             <>
               <p className="text-body text-muted">
-                {withGroups && locked
-                  ? "Times e grupos sorteados, e a tabela de jogos já está pronta. A TV está revelando tudo; aqui fica escondido para não estragar a surpresa."
+                {locked
+                  ? `${withGroups ? "Times e grupos sorteados" : "Times sorteados"}, e a tabela de jogos já está pronta. Quando a TV terminar de revelar, mande ela mostrar a edição.`
                   : `Os times já foram sorteados, e a TV está revelando um por um. Aqui eles ficam escondidos para não estragar a surpresa. ${
                       withGroups
                         ? "Quando a TV mostrar o último time, sorteie os grupos: a tabela de jogos é gerada junto."
                         : "Depois, na edição, é só gerar a tabela."
                     }`}
               </p>
+              {locked && <TvSwitch editionId={editionId} view={tvView} canGoBack />}
               {withGroups && !locked && (
                 <button type="button" className="btn btn-primary" onClick={drawGroups} disabled={pending}>
                   <ShuffleIcon width={20} height={20} />
@@ -418,7 +418,10 @@ export function TeamChoiceAdmin({
                   </button>
                 </div>
               )}
-              <Link href={`/edicoes/${editionId}`} className="btn btn-primary">
+              <Link
+                href={`/edicoes/${editionId}`}
+                className={locked || withGroups ? "btn" : "btn btn-primary"}
+              >
                 Voltar para a edição
               </Link>
             </>
