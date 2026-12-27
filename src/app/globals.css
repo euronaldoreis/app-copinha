@@ -6365,7 +6365,7 @@ label:has(> input[type="date"]) {
       0 0 0 2px var(--color-night),
       0 5px 0 2px var(--color-night);
   }
-  .choice-tv-event svg {
+  .choice-tv-event :is(svg, .team-badge-img) {
     width: 1.9em;
     height: auto;
   }
@@ -6441,7 +6441,7 @@ label:has(> input[type="date"]) {
     border-radius: 10px;
     overflow: hidden;
   }
-  .choice-tv-slot svg {
+  .choice-tv-slot :is(svg, .team-badge-img) {
     width: 2.4em;
     height: auto;
   }
@@ -6556,7 +6556,7 @@ label:has(> input[type="date"]) {
     text-align: center;
     text-transform: uppercase;
   }
-  .choice-tv-final-team svg {
+  .choice-tv-final-team :is(svg, .team-badge-img) {
     width: 3em;
     height: auto;
   }
@@ -6674,7 +6674,7 @@ label:has(> input[type="date"]) {
     font-weight: 900;
     text-transform: uppercase;
   }
-  .choice-tv-urn-team svg {
+  .choice-tv-urn-team :is(svg, .team-badge-img) {
     width: 1.6em;
     height: auto;
   }
@@ -6685,7 +6685,7 @@ label:has(> input[type="date"]) {
     border-color: #ffe9a3;
     color: #5b3600;
   }
-  .choice-tv-drawn svg {
+  .choice-tv-drawn :is(svg, .team-badge-img) {
     width: 3em;
   }
   .choice-tv-drawn .choice-tv-team {
@@ -7561,7 +7561,7 @@ label:has(> input[type="date"]) {
     width: 2em !important;
     height: 2em !important;
   }
-  .choice-tv-group-row svg {
+  .choice-tv-group-row :is(svg, .team-badge-img) {
     width: 1.8em;
     height: auto;
   }
@@ -7599,6 +7599,16 @@ label:has(> input[type="date"]) {
   object-fit: contain;
   filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.75))
     drop-shadow(0 3px 0 rgb(10 26 82 / 0.35));
+}
+/* a bandeira já vem na moldura dourada do escudo padrão */
+.team-badge-img.is-flag {
+  filter: drop-shadow(0 3px 0 rgb(10 26 82 / 0.35));
+}
+@layer components {
+  :where(.team-badge-img) {
+    width: var(--w);
+    height: var(--h);
+  }
 }
 
 /* Boas-vindas do jogador (link de acesso). */

@@ -48,6 +48,8 @@ Configurações da edição: o botão "Configurações" (só para o admin) na p�
 
 Escudos dos times: em Admin → Times, toque no escudo de um time para buscar a imagem na [API-Football](https://www.api-football.com) (aparecem as opções, com o país; escolha a certa), colar o link de uma imagem ou tirar o escudo. O botão "Buscar escudos das ligas" preenche de uma vez os times do catálogo (`npm run db:seed:times`) que ainda não têm escudo, com uma consulta por liga; os que ela não achar ficam listados para a busca individual. Precisa da chave do plano grátis da API-Football (100 consultas por dia) em `API_FOOTBALL_KEY`, no `.env.local` e nas variáveis da Vercel. A imagem é baixada uma vez e guardada no banco (o servidor de imagens da API-Football não serve para ser usado direto nas páginas) e servida em `/escudo/<id>`; escudos salvos antes disso, só com o link, são baixados na primeira visita. O escudo aparece no lugar do escudo padrão nos cartões dos jogos, nas tabelas e no ranking; sem escudo (ou se a imagem não vier), continua o escudo com a sigla e a cor do time.
 
+Seleções: o app reconhece o país pelo nome em português (inclusive apelidos, como "EUA", e variações, como "Brasil 2002" e "Brasil Sub-20") e mostra a bandeira no lugar do escudo, sem cadastrar nada. Um escudo cadastrado à mão tem preferência. A lista fica em `scripts/selecoes.json` e as imagens em `public/bandeiras`, geradas por `scripts/gerar-bandeiras.mjs` a partir do [flag-icons](https://github.com/lipis/flag-icons) (licença MIT).
+
 Imagens, ícones, fontes, cores e desenhos do app (e como trocar cada um): veja [ASSETS.md](ASSETS.md).
 
 Regras que o site aplica:

@@ -1,4 +1,5 @@
 // Sigla de 3 letras e cor do escudo de cada time, para os cartões dos jogos.
+import { countryOf } from "./countries";
 
 /** Chave do mapa de escudos (nome -> link) que o layout passa para as telas. */
 export const badgeKey = (name: string) => name.trim().toLocaleLowerCase("pt-BR");
@@ -70,28 +71,8 @@ const CODES: Record<string, string> = {
   "borussia dortmund": "BVB",
 };
 
-/** Cores dos escudos: fundo do escudo, conforme o uniforme mais conhecido. */
+/** Cores dos clubes, conforme o uniforme mais conhecido (as das seleções vêm da lista de países). */
 const COLORS: Record<string, string> = {
-  brasil: "#1f9a3e",
-  franca: "#2b56c9",
-  argentina: "#4a9fe0",
-  alemanha: "#2a2f3a",
-  espanha: "#c8262e",
-  portugal: "#9e1b2c",
-  italia: "#1f5fc4",
-  inglaterra: "#c8262e",
-  holanda: "#ee7a14",
-  "paises baixos": "#ee7a14",
-  belgica: "#c8262e",
-  croacia: "#d0283a",
-  uruguai: "#5aa8e0",
-  mexico: "#17804a",
-  japao: "#1d3a8f",
-  "estados unidos": "#1d3a8f",
-  marrocos: "#b5202c",
-  senegal: "#16884a",
-  colombia: "#e0b51e",
-  chile: "#c8262e",
   "real madrid": "#7c5fd6",
   barcelona: "#a3164a",
   "manchester united": "#c8262e",
@@ -152,10 +133,12 @@ export function teamCode(name: string) {
     .toUpperCase();
 }
 
-/** Cor de fundo do escudo; sem cor conhecida, uma da paleta (sempre a mesma por nome). */
+/** Cor do time; sem cor conhecida, uma da paleta (sempre a mesma por nome). */
 export function teamColor(name: string) {
   const key = normalize(name);
   if (COLORS[key]) return COLORS[key];
+  const country = countryOf(name);
+  if (country) return country.color;
   let hash = 0;
   for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[hash % PALETTE.length];

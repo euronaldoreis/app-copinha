@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
+import { COUNTRIES } from "@/lib/countries";
 import { TeamShield } from "./TeamShield";
 
 /** Sem acento e em minúsculas, para "ibis" achar "Íbis". */
@@ -10,9 +11,10 @@ const fold = (s: string) =>
 const MAX = 8;
 
 /**
- * Campo de time com sugestões dos times já cadastrados. Aceita digitar um
- * time novo; a lista só ajuda a escolher (com o escudo de cada um). Times já
- * escolhidos por outro participante aparecem marcados, no fim da lista.
+ * Campo de time com sugestões dos times já cadastrados e, ao digitar, das
+ * seleções. Aceita digitar um time novo; a lista só ajuda a escolher (com o
+ * escudo de cada um). Times já escolhidos por outro participante aparecem
+ * marcados, no fim da lista.
  */
 export function TeamAutocomplete({
   name,
@@ -41,12 +43,24 @@ export function TeamAutocomplete({
   const takenSet = useMemo(() => new Set(taken.map(fold)), [taken]);
   const matches = useMemo(() => {
     const q = fold(value);
-    const scored = options
-      .filter((o) => fold(o) !== q || q === "")
-      .map((o) => {
-        const f = fold(o);
-        const rank = !q ? 1 : f.startsWith(q) ? 0 : f.includes(q) ? 1 : -1;
-        return { o, rank, used: takenSet.has(f) };
+    const known = new Set(options.map(fold));
+    // As seleções também se acham pelo apelido ("EUA"); as que ainda não estão
+    // cadastradas só aparecem quando a pessoa digita.
+    const aliases = new Map(COUNTRIES.map((c) => [fold(c.name), c.aliases ?? []]));
+    const countries = q ? COUNTRIES.map((c) => c.name).filter((n) => !known.has(fold(n))) : [];
+    const scored = [...options, ...countries]
+      // "canada" ainda sugere "Canadá"; o nome já certo não precisa
+      .filter((o) => o !== value.trim())
+      .map((o) => ({ o, keys: [o, ...(aliases.get(fold(o)) ?? [])].map(fold) }))
+      .map(({ o, keys }) => {
+        const rank = !q
+          ? 1
+          : keys.some((k) => k.startsWith(q))
+            ? 0
+            : keys.some((k) => k.includes(q))
+              ? 1
+              : -1;
+        return { o, rank, used: takenSet.has(keys[0]) };
       })
       .filter((x) => x.rank >= 0);
     scored.sort(
