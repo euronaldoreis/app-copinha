@@ -23,7 +23,12 @@ import { WithdrawForm } from "@/components/WithdrawForm";
 import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
-import { configOf, editionView, listPlayers } from "@/lib/services";
+import {
+  configOf,
+  editionLeftovers,
+  editionView,
+  listPlayers,
+} from "@/lib/services";
 import {
   GROUP_LABELS,
   knockoutRounds,
@@ -62,8 +67,10 @@ export default async function EditionSettingsPage(
     format === "grupos" ? GROUP_LABELS.slice(0, edition.groupsCount) : [];
   const groupSize = (label: string) =>
     entries.filter((e) => e.groupLabel === label).length;
-  const takenTeams = new Set(entries.map((e) => e.team?.name).filter(Boolean));
-  const freeTeams = edition.teamPool.filter((t) => !takenTeams.has(t));
+  const leftovers =
+    canAddLate && edition.useTeams
+      ? await editionLeftovers(getDb(), edition)
+      : { free: [], banned: [] };
   const outside = allPlayers.filter((p) => !inEdition.has(p.id));
   const knownTeams = [
     ...new Set([...edition.teamPool, ...data.teams.map((t) => t.name)]),
@@ -232,7 +239,8 @@ export default async function EditionSettingsPage(
               }))}
               liga={format === "liga"}
               useTeams={edition.useTeams}
-              freeTeams={freeTeams}
+              freeTeams={leftovers.free}
+              bannedTeams={leftovers.banned}
               players={outside.map((p) => ({ id: p.id, name: p.name }))}
             />
           </Disclosure>

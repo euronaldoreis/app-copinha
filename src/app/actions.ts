@@ -524,7 +524,8 @@ export async function addLateEntryAction(
       newName: fd.get("newName"),
       groupLabel: fd.get("groupLabel"),
       team: fd.get("team"),
-      drawTeam: fd.get("teamMode") === "sortear",
+      drawTeam: fd.get("teamMode") === "sortear" || fd.get("teamMode") === "banidos",
+      includeBanned: fd.get("teamMode") === "banidos",
     });
     revalidatePath("/", "layout");
     // `at` muda a cada inclusão, para a tela animar de novo.
