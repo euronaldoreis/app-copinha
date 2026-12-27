@@ -355,3 +355,46 @@ export const stadiumSfx = {
     for (let i = 0; i < 5; i++) noise(v, 0.25 + Math.random() * 0.5, 0.05, { gain: 0.04, cutoff: 7000 });
   },
 };
+
+// ---------------------------------------------------------------------------
+// Pacote de figurinhas (sorteio dos times).
+export const packSfx = {
+  /** O pacote cai na mesa. */
+  land() {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, 0.22, 150, { type: "sine", gain: 0.16, slideTo: 55 });
+    noise(v, 0, 0.12, { gain: 0.07, cutoff: 2200 });
+  },
+  /** Papel metalizado sendo sacudido, cada vez mais forte. */
+  shake(dur: number) {
+    const v = layer();
+    if (!v) return;
+    for (let t = 0; t < dur; t += 0.075) {
+      noise(v, t, 0.06, { gain: 0.02 + 0.06 * (t / dur), cutoff: 7500 });
+    }
+  },
+  /** O rasgo: estalos secos e rápidos, terminando num sopro. */
+  tear() {
+    const v = layer();
+    if (!v) return;
+    for (let i = 0; i < 9; i++) noise(v, i * 0.034, 0.04, { gain: 0.06 + i * 0.008, cutoff: 5000 + i * 500 });
+    band(v, 0.12, { attack: 0.12, hold: 0.08, release: 0.4, gain: 0.1, freq: 3200, q: 0.7 });
+  },
+  /** Uma figurinha passada para o lado; `step` de 0 a 1 sobe o tom. */
+  pass(step: number) {
+    const v = layer();
+    if (!v) return;
+    noise(v, 0, 0.07, { gain: 0.08, cutoff: 5200 });
+    tone(v, 0, 0.06, 330 + 330 * step, { type: "triangle", gain: 0.07 });
+  },
+  /** O escudo carimba a figurinha virada; mais brilho para quem já foi campeão. */
+  stamp(special: boolean) {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, 0.26, 130, { type: "sine", gain: 0.18, slideTo: 48 });
+    noise(v, 0, 0.1, { gain: 0.09, cutoff: 3000 });
+    const notes = special ? [C5, E5, G5, C6, E6, G6] : [C5, E5, G5, C6];
+    notes.forEach((f, i) => tone(v, 0.08 + i * 0.07, 0.16, f, { gain: 0.045 }));
+  },
+};
