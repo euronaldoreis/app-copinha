@@ -500,6 +500,24 @@ async function getEdition(db: Db, id: number) {
   return edition;
 }
 
+/** Telas que o admin pode mandar para a TV. */
+export type TvView = "sorteio" | "edicao";
+
+/**
+ * Pede para a TV trocar de tela. Quem obedece são as TVs abertas nesta edição:
+ * a do sorteio vai para o modo TV da edição e vice-versa.
+ */
+export async function setTvView(db: Db, editionId: number, view: TvView) {
+  if (view !== "sorteio" && view !== "edicao") throw new UserError("Tela inválida.");
+  const edition = await getEdition(db, editionId);
+  if (view === "edicao" && (edition.format === "manual" || edition.status === "inscricoes"))
+    throw new UserError("Gere a tabela de jogos antes de mostrar a edição na TV.");
+  await db
+    .update(editions)
+    .set({ tvView: view, tvSeq: sql`${editions.tvSeq} + 1` })
+    .where(eq(editions.id, editionId));
+}
+
 export async function updateEdition(db: Db, id: number, input: EditionInput) {
   const edition = await getEdition(db, id);
   const meta = parseEditionMeta(input);

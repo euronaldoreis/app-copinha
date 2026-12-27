@@ -50,6 +50,7 @@ import {
   redrawFromBans,
   choiceTurnOrder,
   drawChoiceTeams,
+  setTvView,
 } from "@/lib/services";
 import { choiceState } from "@/lib/teamChoice";
 import { computeHeadToHead, computeRanking, computeRecords } from "@/lib/stats";
@@ -1442,6 +1443,7 @@ describe("escolha dos times (citar e banir)", () => {
       ...baseEdition,
       name: "Copinha do resorteio",
       number: 72,
+      teamPool: TEAMS,
       config: { ...baseEdition.config, format: "liga", groupsCount: 0, qualifiers: 0 },
       playerIds: playerIds.slice(0, 3),
     });
@@ -1818,5 +1820,32 @@ describe("escolha dos times numa edição com grupos", () => {
     expect(new Set(v.entries.map((e) => e.team!.name))).toEqual(new Set(["Tabajara", "Olaria", "Gibraltar", "San Marino"]));
     expect(v.matches.length).toBeGreaterThan(0);
     expect(drawReplay(await loadAll(db), id)).toHaveLength(4);
+  });
+
+  it("o admin troca a tela da TV: cada pedido conta, e só depois da tabela", async () => {
+    const edition = await createEdition(db, {
+      ...baseEdition,
+      name: "Copinha na TV",
+      number: 72,
+      teamPool: TEAMS,
+      playerIds: playerIds.slice(0, 4),
+    });
+    const tv = async () => {
+      const { tvView, tvSeq } = (await view(edition.id)).edition;
+      return [tvView, tvSeq];
+    };
+    expect(await tv()).toEqual([null, 0]);
+    await expect(setTvView(db, edition.id, "edicao")).rejects.toThrow("Gere a tabela");
+
+    await drawTeams(db, edition.id);
+    await startEdition(db, edition.id);
+    await setTvView(db, edition.id, "edicao");
+    expect(await tv()).toEqual(["edicao", 1]);
+    // repetir o pedido vale de novo: a TV pode ter voltado para o sorteio
+    await setTvView(db, edition.id, "edicao");
+    expect(await tv()).toEqual(["edicao", 2]);
+    await setTvView(db, edition.id, "sorteio");
+    expect(await tv()).toEqual(["sorteio", 3]);
+    await expect(setTvView(db, edition.id, "outra" as never)).rejects.toThrow("Tela inválida");
   });
 });

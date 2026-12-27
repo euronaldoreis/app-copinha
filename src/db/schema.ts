@@ -102,6 +102,10 @@ export const editions = sqliteTable("editions", {
     .notNull()
     .default(sql`'[]'`),
   notes: text("notes"),
+  /** Tela que o admin mandou a TV mostrar: sorteio | edicao (null = nenhuma). */
+  tvView: text("tv_view"),
+  /** Sobe a cada pedido do admin; a TV só obedece aos que chegam com ela aberta. */
+  tvSeq: integer("tv_seq").notNull().default(0),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 

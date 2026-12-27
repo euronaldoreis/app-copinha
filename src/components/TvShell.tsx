@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Arcade } from "./Arcade";
 import { ExpandIcon } from "./icons";
-import { useWakeLock } from "./drawHooks";
+import { useTvRemote, useWakeLock, type TvRemote } from "./drawHooks";
 import { isMuted, setMuted, unlockAudio } from "@/lib/sfx";
 
 function SoundIcon({ off }: { off: boolean }) {
@@ -44,6 +44,8 @@ export function TvShell({
   title,
   exitHref,
   live = true,
+  editionId,
+  remote,
   children,
 }: {
   kicker: string;
@@ -51,12 +53,16 @@ export function TvShell({
   exitHref: string;
   /** Continua buscando novidades (desliga quando a edição já acabou). */
   live?: boolean;
+  editionId: number;
+  /** Pedido do admin para a TV trocar de tela. */
+  remote: TvRemote;
   children: ReactNode;
 }) {
   const router = useRouter();
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMutedState] = useState(false);
   useWakeLock();
+  useTvRemote(editionId, "edicao", remote);
 
   useEffect(() => {
     if (!live) return;
@@ -69,7 +75,9 @@ export function TvShell({
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement != null);
     document.addEventListener("fullscreenchange", sync);
-    // lido depois de montar, para não desencontrar do HTML do servidor
+    // lidos depois de montar, para não desencontrar do HTML do servidor; quem
+    // vem da tela do sorteio já pode estar em tela cheia
+    sync();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMutedState(isMuted());
     return () => document.removeEventListener("fullscreenchange", sync);

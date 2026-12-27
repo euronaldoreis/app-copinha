@@ -1,6 +1,29 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import type { TvView } from "@/lib/services";
+
+/** Último pedido do admin para as TVs da edição. */
+export interface TvRemote {
+  view: string | null;
+  seq: number;
+}
+
+/**
+ * TV comandada pelo celular do admin: quando chega um pedido para mostrar a
+ * outra tela, vai para ela sem recarregar a página (a tela cheia e o som
+ * continuam). Pedidos de antes de a TV abrir não valem.
+ */
+export function useTvRemote(editionId: number, here: TvView, { view, seq }: TvRemote) {
+  const router = useRouter();
+  const [seen] = useState(seq);
+  const target = seq !== seen && view !== here ? view : null;
+  useEffect(() => {
+    if (target === "edicao") router.replace(`/edicoes/${editionId}/tv`);
+    else if (target === "sorteio") router.replace(`/edicoes/${editionId}/escolha/tv`);
+  }, [router, editionId, target]);
+}
 
 /** Tela cheia do navegador: `active` acompanha também a saída pela tecla Esc. */
 export function useFullscreen() {
