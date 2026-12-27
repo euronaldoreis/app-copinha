@@ -3869,9 +3869,13 @@ label:has(> input[type="date"]) {
   left: 50%;
   transform: translateX(-50%);
   top: max(12px, env(safe-area-inset-top));
-  width: min(520px, calc(100% - 24px));
+  /* cresce com a tela: na TV dá para ler do sofá */
+  width: min(calc(100% - 24px), clamp(520px, 44vw, 900px));
+  font-size: clamp(16px, min(1.35vw, 2.4vh), 30px);
 }
 .draw3d .d3-board {
+  position: relative;
+  overflow: hidden;
   box-sizing: border-box;
   background: var(--d3-panel);
   color: #f3ead2;
@@ -3887,10 +3891,22 @@ label:has(> input[type="date"]) {
   opacity: 0;
   pointer-events: none;
 }
+/* grupo definido: a moldura acende na cor dele e um brilho atravessa o placar */
+.draw3d .d3-board.is-lock {
+  border-color: var(--d3-group);
+}
+.draw3d .d3-board.is-lock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%);
+  animation: d3-shine 0.7s ease-out both;
+}
 .draw3d .d3-head {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 0.75em;
   letter-spacing: 0.04em;
   color: var(--d3-led);
 }
@@ -3899,33 +3915,59 @@ label:has(> input[type="date"]) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 62px;
+  min-height: 4em;
 }
 .draw3d .d3-name {
   font-weight: 700;
-  font-size: clamp(20px, 6vw, 28px);
-  line-height: 1.1;
+  font-size: 1.7em;
+  line-height: 1.15;
   text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #fff;
 }
-.draw3d .d3-name.is-spin {
-  color: #a9b5a6;
+/* a fita dos nomes: só transform, então quem anima é a placa de vídeo */
+.draw3d .d3-reel {
+  height: 1.955em;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+}
+.draw3d .d3-reel-tape {
+  animation: d3-reel linear both;
+  animation-timing-function: cubic-bezier(0.12, 0.62, 0.3, 1);
+  will-change: transform;
+}
+.draw3d .d3-reel-tape > div {
+  height: 1.15em;
+  overflow: hidden;
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #c9d3c5;
 }
 .draw3d .d3-team {
-  font-size: 12px;
-  color: #dfe5d6;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
   margin-top: 3px;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.8em;
+  color: #dfe5d6;
+  white-space: nowrap;
+}
+.draw3d .d3-hit {
+  transform-origin: left center;
+  animation: d3-hit 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
 .draw3d .d3-champ {
   display: inline-block;
   margin-top: 5px;
-  font-size: 10px;
+  font-size: 0.65em;
   color: #3b2600;
   background: var(--d3-led);
   padding: 2px 6px 1px;
@@ -3939,22 +3981,101 @@ label:has(> input[type="date"]) {
   flex: none;
 }
 .draw3d .d3-gbox span {
-  font-size: 10px;
+  font-size: 0.65em;
   color: var(--d3-led);
 }
 .draw3d .d3-letter {
-  width: 48px;
-  height: 48px;
+  width: 1.6em;
+  height: 1.6em;
   display: grid;
   place-items: center;
   background: #111a14;
   border: 2px solid #3a4d40;
   font-weight: 700;
-  font-size: 30px;
-  color: var(--d3-led);
+  font-size: 1.9em;
+  line-height: 1;
+  color: var(--d3-group);
 }
-.draw3d .d3-letter.is-spin {
-  color: #c9b45a;
+.draw3d .d3-letter.is-flip {
+  animation: d3-flip 0.12s ease-out both;
+}
+.draw3d .d3-letter.is-hit {
+  color: #14201a;
+  background: var(--d3-group);
+  border-color: #fff;
+  box-shadow: 0 0 1em var(--d3-group);
+  animation: d3-hit 0.5s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+.draw3d .d3-progress {
+  height: 4px;
+  margin-top: 6px;
+  background: #111a14;
+}
+.draw3d .d3-progress i {
+  display: block;
+  height: 100%;
+  background: var(--d3-led);
+  transform-origin: left;
+  transition: transform 0.5s ease-out;
+}
+/* vinheta do corte de câmera: cobre a tela por um instante, em 0,2 s */
+.draw3d .d3-wipe {
+  position: absolute;
+  inset: -2px -30%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: linear-gradient(90deg, #ffd23f 0 2.5%, #0f6b34 2.5% 5%, #12307e 5% 95%, #0f6b34 95% 97.5%, #ffd23f 97.5%);
+  transform: translateX(-130%) skewX(-14deg);
+  animation: d3-wipe 0.56s both;
+  will-change: transform;
+}
+.draw3d .d3-wipe img {
+  height: 34vmin;
+  transform: skewX(14deg);
+  image-rendering: auto;
+}
+@keyframes d3-wipe {
+  0% {
+    transform: translateX(-130%) skewX(-14deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  34%,
+  46% {
+    transform: translateX(0) skewX(-14deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.7, 1);
+  }
+  100% {
+    transform: translateX(130%) skewX(-14deg);
+    visibility: hidden;
+  }
+}
+@keyframes d3-reel {
+  to {
+    transform: translateY(calc(var(--n) * -1.955em));
+  }
+}
+@keyframes d3-hit {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes d3-flip {
+  from {
+    transform: translateY(-45%) scaleY(0.4);
+    opacity: 0.3;
+  }
+}
+@keyframes d3-shine {
+  from {
+    transform: translateX(-70%);
+  }
+  to {
+    transform: translateX(80%);
+    opacity: 0;
+  }
 }
 .draw3d .d3-letter.is-blink {
   animation: d3-blink 0.5s steps(2) infinite;
@@ -3965,11 +4086,11 @@ label:has(> input[type="date"]) {
 }
 .draw3d .d3-done b {
   display: block;
-  font-size: 24px;
+  font-size: 1.5em;
   color: var(--d3-led);
 }
 .draw3d .d3-done small {
-  font-size: 11px;
+  font-size: 0.7em;
   color: #b9c2b0;
 }
 .draw3d .d3-reveal {
@@ -4121,10 +4242,11 @@ label:has(> input[type="date"]) {
   top: 0;
   pointer-events: none;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: clamp(10px, 1.05vw, 20px);
   line-height: 1;
   text-transform: uppercase;
-  padding: 3px 4px 2px;
+  padding: 0.3em 0.4em 0.2em;
+  transition: opacity 0.15s;
   background: #faf8f2;
   color: var(--d3-ink);
   border: 1px solid var(--d3-ink);
@@ -4188,13 +4310,11 @@ label:has(> input[type="date"]) {
     padding: 7px 10px 8px;
   }
   .draw3d .d3-row {
-    min-height: 50px;
+    min-height: 3.4em;
     gap: 8px;
   }
   .draw3d .d3-letter {
-    width: 44px;
-    height: 44px;
-    font-size: 28px;
+    font-size: 1.75em;
   }
   .draw3d .d3-gbox span {
     display: none;

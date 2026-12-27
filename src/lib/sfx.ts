@@ -333,6 +333,49 @@ export const stadiumSfx = {
       tone(v, at, dur, 370, { type: "square", gain: double ? 0.04 : 0.025 });
     }
   },
+  /** Toque da roleta: `k` de 0 a 1 é o quanto falta para parar (sobe o tom). */
+  tick(k = 0, pitch = 1) {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, 0.035, (520 + 420 * k) * pitch, { gain: 0.022 + 0.03 * k });
+  },
+  /** Suspense crescendo até a revelação: rufo e um tom que sobe. */
+  riser(dur: number) {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, dur, 70, { type: "sawtooth", gain: 0.035, slideTo: 190 });
+    band(v, 0, { attack: dur * 0.95, hold: 0.01, release: 0.06, gain: 0.09, freq: 1700, q: 1.2 });
+    for (let t = 0; t < dur; t += 0.075) noise(v, t, 0.05, { gain: 0.012 + 0.05 * (t / dur) ** 2, cutoff: 1500 });
+  },
+  /** Tampa estourando: pancada grave com chiado. */
+  slam() {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, 0.45, 130, { type: "sine", gain: 0.2, slideTo: 38 });
+    noise(v, 0, 0.22, { gain: 0.16, cutoff: 5200 });
+    band(v, 0.03, { attack: 0.02, hold: 0.1, release: 0.7, gain: 0.07, freq: 3200, q: 0.5 });
+  },
+  /** Pés no chão. */
+  thud() {
+    const v = layer();
+    if (!v) return;
+    tone(v, 0, 0.16, 95, { type: "sine", gain: 0.16, slideTo: 45 });
+    noise(v, 0, 0.07, { gain: 0.06, cutoff: 900 });
+  },
+  /** Grupo definido: acorde curto, um tom acima para cada grupo. */
+  lock(group = 0) {
+    const v = layer();
+    if (!v) return;
+    const base = 392 * 2 ** ((group % 8) / 6);
+    for (const [at, k] of [
+      [0, 1],
+      [0.07, 1.26],
+      [0.14, 1.5],
+      [0.21, 2],
+    ] as const)
+      tone(v, at, at === 0.21 ? 0.42 : 0.1, base * k, { gain: 0.055 });
+    tone(v, 0, 0.3, 98, { type: "sine", gain: 0.13, slideTo: 49 });
+  },
   /** Rojão subindo (assobio). */
   launch() {
     const c = audio();

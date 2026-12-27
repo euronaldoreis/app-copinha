@@ -9,14 +9,16 @@ import { useConfirm } from "./ConfirmDialog";
 import { ExpandIcon } from "./icons";
 import { PlayerSprite } from "./PlayerSprite";
 import { useFullscreen, useWakeLock } from "./drawHooks";
-import { GroupDraw3D, supportsWebGL } from "./GroupDraw3D";
+import { GroupDraw3D, preloadDrawScene, supportsWebGL } from "./GroupDraw3D";
 import { Stadium, Walker, prefersCalm } from "./stadium";
 
 // Tempos de cada etapa do sorteio de um participante.
 const NAME_SPIN_MS = 1300; // roleta de nomes no placar
 const GROUP_SPIN_MS = 800; // roleta da letra do grupo
 const SHOW_MS = 900; // nome e grupo parados no placar antes do próximo
-const TICK_MS = 85; // troca de nome/letra nas roletas
+// Troca de nome/letra nas roletas: começa rápida e vai perdendo força.
+const TICK_FAST_MS = 55;
+const TICK_SLOW_MS = 210;
 
 type Phase = "name" | "group" | "show";
 
@@ -201,13 +203,22 @@ function GroupDrawOverlay({
     const quick = prefersCalm() || remaining === 1;
     const wait =
       phase === "name" ? (quick ? 350 : NAME_SPIN_MS) : quick ? 300 : GROUP_SPIN_MS;
-    const flicker = setInterval(() => setTick((t) => t + 1), TICK_MS);
+    const began = performance.now();
+    let flicker: ReturnType<typeof setTimeout>;
+    const flick = () => {
+      const k = Math.min(1, (performance.now() - began) / wait);
+      flicker = setTimeout(() => {
+        setTick((t) => t + 1);
+        flick();
+      }, TICK_FAST_MS + (TICK_SLOW_MS - TICK_FAST_MS) * k * k);
+    };
+    flick();
     const land = setTimeout(
       () => setPhase(phase === "name" ? "group" : "show"),
       wait,
     );
     return () => {
-      clearInterval(flicker);
+      clearTimeout(flicker);
       clearTimeout(land);
     };
   }, [phase, done, remaining]);
@@ -462,6 +473,16 @@ export function DrawReplayButton({ items }: { items: GroupDrawItem[] }) {
         ))}
     </>
   );
+}
+
+/** Deixa o estádio 3D baixado antes do sorteio, se o aparelho for usá-lo. */
+export function usePreloadGroupDraw(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    // depois que a tela assentou, para não disputar com ela
+    const timer = setTimeout(() => supportsWebGL() && preloadDrawScene(), 1500);
+    return () => clearTimeout(timer);
+  }, [on]);
 }
 
 /**
