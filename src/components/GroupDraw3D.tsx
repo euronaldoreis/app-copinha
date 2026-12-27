@@ -2,13 +2,14 @@
 
 import "@fontsource/silkscreen/latin-400.css";
 import "@fontsource/silkscreen/latin-700.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { GroupDrawItem } from "@/lib/services";
 import { isMuted, setMuted, stopAudio, unlockAudio } from "@/lib/sfx";
 import type { BoardState, DrawScene } from "./draw3d/stadiumScene";
 import { useFullscreen, useWakeLock } from "./drawHooks";
 import { ExpandIcon } from "./icons";
+import { TeamShield } from "./TeamShield";
 
 /** O aparelho consegue desenhar a cena 3D? Se não, a tela usa o sorteio em 2D. */
 export function supportsWebGL() {
@@ -22,11 +23,48 @@ export function supportsWebGL() {
 
 type IntroStage = "on" | "crane" | "off";
 
-/** Placar do sorteio: roleta do nome, depois da letra do grupo. */
-function Board({ state, hidden }: { state: BoardState | null; hidden: boolean }) {
-  const s = state;
+/** Baixa a cena antes da hora, para o sorteio abrir sem espera. */
+export function preloadDrawScene() {
+  void import("./draw3d/stadiumScene").catch(() => {});
+}
+
+/** Roleta de nomes: uma fita que corre e perde velocidade até parar no sorteado. */
+function NameReel({ names, seconds }: { names: string[]; seconds: number }) {
   return (
-    <div className={`d3-board ${hidden ? "is-hidden" : ""}`} aria-live="polite">
+    <div className="d3-reel" aria-hidden="true">
+      <div
+        className="d3-reel-tape"
+        style={
+          { "--n": names.length - 1, animationDuration: `${seconds}s` } as CSSProperties
+        }
+      >
+        {names.map((name, i) => (
+          <div key={i}>{name}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Placar do sorteio: roleta do nome, depois da letra do grupo. */
+function Board({
+  state: s,
+  spinning,
+  hidden,
+}: {
+  state: BoardState | null;
+  /** Letra que está passando na roleta do grupo. */
+  spinning: { letter: string; color: string } | null;
+  hidden: boolean;
+}) {
+  const shown = s?.phase === "show";
+  const letter = s?.phase === "group" && spinning ? spinning : s;
+  return (
+    <div
+      className={`d3-board ${hidden ? "is-hidden" : ""} ${shown && !s?.done ? "is-lock" : ""}`}
+      style={{ "--d3-group": letter?.color ?? "#ffd23f" } as CSSProperties}
+      aria-live="polite"
+    >
       <div className="d3-head">
         <span>Sorteio dos grupos</span>
         <span>{s ? `${Math.min(s.placed + 1, s.total)}/${s.total}` : ""}</span>
@@ -38,39 +76,48 @@ function Board({ state, hidden }: { state: BoardState | null; hidden: boolean })
         </div>
       ) : (
         <div className="d3-row">
-          <div className="min-w-0">
-            <div
-              // a chave reinicia a animação quando o nome para
-              key={s?.phase === "name" ? "spin" : `n-${s?.placed}`}
-              className={`d3-name ${s?.phase === "name" ? "is-spin" : "d3-reveal"}`}
-              aria-hidden={s?.phase === "name"}
-            >
-              {s?.name || " "}
-            </div>
-            <div className="d3-team">{s?.phase === "name" || !s ? "Sorteando..." : s.team}</div>
-            {s && s.phase !== "name" && s.champion && <div className="d3-champ">🏆 Atual campeão</div>}
+          <div className="min-w-0 flex-1">
+            {!s || s.phase === "name" ? (
+              <>
+                {s && <NameReel key={s.placed} names={s.reel} seconds={s.spin} />}
+                <div className="d3-team">Sorteando...</div>
+              </>
+            ) : (
+              // a chave é a mesma até o fim do sorteado: o nome só bate uma vez
+              <div key={s.placed} className="d3-hit">
+                <div className="d3-name">{s.name}</div>
+                <div className="d3-team">
+                  {s.team && <TeamShield team={s.team} size={20} />}
+                  <span className="truncate">{s.team}</span>
+                </div>
+                {s.champion && <div className="d3-champ">🏆 Atual campeão</div>}
+              </div>
+            )}
           </div>
           <div className="d3-gbox">
             <span>Grupo</span>
             <div
-              key={s?.phase === "show" ? `l-${s.placed}` : "spin"}
-              className={`d3-letter ${s?.phase === "show" ? "d3-reveal" : "is-spin"} ${
-                !s || s.phase === "name" ? "is-blink" : ""
-              }`}
+              key={shown ? `l-${s.placed}` : `${s?.phase}-${letter?.letter}`}
+              className={`d3-letter ${shown ? "is-hit" : s?.phase === "group" ? "is-flip" : "is-blink"}`}
             >
-              {s?.letter ?? "?"}
+              {letter?.letter ?? "?"}
             </div>
           </div>
         </div>
       )}
+      {/* quantos já saíram */}
+      <div className="d3-progress" aria-hidden="true">
+        <i style={{ transform: `scaleX(${s ? Math.min(1, (s.placed + (shown ? 1 : 0)) / s.total) : 0})` }} />
+      </div>
     </div>
   );
 }
 
 /**
- * Sorteio dos grupos em 3D: o caminhão de lixo chega à arena, a câmera revela o
- * estádio e cada sorteado salta do caminhão, passa pelo corredor da torcida e
- * vai para o grupo dele. O campeão da edição anterior entra com o troféu.
+ * Sorteio dos grupos em 3D, como numa transmissão: o caminhão de lixo chega à
+ * arena, a câmera fecha na tampa enquanto o nome roda, corre atrás do sorteado
+ * pelo corredor da torcida e sobe até o grupo dele. O campeão da edição
+ * anterior entra com o troféu.
  */
 export function GroupDraw3D({
   draw,
@@ -100,6 +147,9 @@ export function GroupDraw3D({
   const scene = useRef<DrawScene | null>(null);
   const [loading, setLoading] = useState(true);
   const [state, setState] = useState<BoardState | null>(null);
+  const [spinning, setSpinning] = useState<{ letter: string; color: string } | null>(null);
+  // Cada corte de câmera monta a vinheta de novo, e a animação dela recomeça.
+  const [cuts, setCuts] = useState(0);
   const [intro, setIntro] = useState<IntroStage>("off");
   const [done, setDone] = useState(false);
   const [idle, setIdle] = useState(false);
@@ -137,7 +187,12 @@ export function GroupDraw3D({
             top: (board.current?.getBoundingClientRect().bottom ?? 0) + 6,
             bottom: window.innerHeight - (bar.current?.getBoundingClientRect().top ?? window.innerHeight) + 6,
           }),
-          onBoard: setState,
+          onBoard: (next) => {
+            setSpinning(null);
+            setState(next);
+          },
+          onLetter: (letter, color) => setSpinning({ letter, color }),
+          onCut: () => setCuts((n) => n + 1),
           onIntro: (active, fading) => setIntro(active ? "on" : fading ? "crane" : "off"),
           onDone: () => {
             setDone(true);
@@ -194,8 +249,14 @@ export function GroupDraw3D({
     >
       <div ref={stage} className="absolute inset-0" />
       <div ref={tags} aria-hidden="true" />
+      {cuts > 0 && (
+        <div key={cuts} className="d3-wipe" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element -- imagem pequena e fixa, sem otimização */}
+          <img src="/brasao.png" alt="" />
+        </div>
+      )}
       <div ref={board} className="d3-board-wrap">
-        <Board state={state} hidden={loading || !started || intro !== "off"} />
+        <Board state={state} spinning={spinning} hidden={loading || !started || intro !== "off"} />
       </div>
       <div className={`d3-intro ${intro === "on" && !loading ? "is-on" : ""}`} aria-hidden={intro !== "on"}>
         <div className="d3-live">

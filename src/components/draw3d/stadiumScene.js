@@ -3,27 +3,28 @@
 // Carregado sob demanda pela tela do sorteio, para o three.js não pesar no resto do app.
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPixelatedPass } from "three/examples/jsm/postprocessing/RenderPixelatedPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { SKIN, HAIR, SHIRT, autoLook } from "@/lib/sprite";
 import { stadiumSfx } from "@/lib/sfx";
+import { FX_LAYER, LeanPixelPass, bakeRig, bakeStatic, createCrowd, createParticles, smoothDamp } from "./optimize";
 
 /**
  * Monta a cena dentro de `container` e começa a abertura e o sorteio.
  * @param {import("./stadiumScene").DrawSceneOptions} options
  * @returns {import("./stadiumScene").DrawScene}
  */
-export function createDrawScene({ container, tagsLayer, items, reducedMotion, insets, onBoard = () => {}, onIntro, onDone, mode = "draw", onStage = () => {}, autoStart = true }) {
+export function createDrawScene({ container, tagsLayer, items, reducedMotion, insets, onBoard = () => {}, onIntro, onDone, onLetter = () => {}, onCut = () => {}, mode = "draw", onStage = () => {}, autoStart = true }) {
   // "party": festa do título (3º, vice e campeão sobem no pódio).
   const PARTY = mode === "party";
   // ================= Dados do sorteio =================
   const DRAW = items.map((item) => ({ ...item }));
   const LABELS = [...new Set(DRAW.map((d) => d.groupLabel ?? ""))].sort();
 
-  // Tempos do sorteio original
-  const NAME_SPIN_MS = 1300, GROUP_SPIN_MS = 800, SHOW_MS = 900, SEED_SHOW_MS = 2400, TICK_MS = 85;
+  // Cada grupo tem a sua cor: placa, luz no gramado, feixe e letra do placar
+  const GROUP_COLORS = ["#ffd23f", "#4aa8ff", "#ff6ab8", "#ff8a2a", "#5ff0e0", "#b58cff", "#ff5a48", "#ffffff"];
+  const colorOf = (label) => GROUP_COLORS[Math.max(0, LABELS.indexOf(label)) % GROUP_COLORS.length];
 
   // ================= Fonte pixel 5x7 (letreiros, placar, gramado) =================
   const RAW = {
@@ -64,6 +65,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false; // refeitas uma vez por quadro, no laço
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   stage.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
@@ -79,6 +81,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
 
   // Câmera fixa em perspectiva, como numa transmissão
   const camera = new THREE.PerspectiveCamera(32, 1, 1, 500);
+  camera.layers.enable(FX_LAYER);
   const VIEW_DIR = new THREE.Vector3(0.55, 0.62, 1).normalize();
   const FACE_CAM = Math.atan2(VIEW_DIR.x, VIEW_DIR.z); // ângulo para o jogador olhar para a câmera
 
@@ -89,8 +92,11 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   scene.add(moon);
   const glowMat = (hex, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), toneMapped: false });
 
+  // Peças que se mexem sozinhas ficam fora da junção do cenário
+  const moving = new Set();
+  const tinted = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const mats = new Map();
-  const mat = (color) => { if (!mats.has(color)) mats.set(color, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1 })); return mats.get(color); };
+  const mat = (color) => { if (!mats.has(color)) mats.set(color, new THREE.MeshLambertMaterial({ color, flatShading: true })); return mats.get(color); };
   function box(w, h, d, m, x = 0, y = 0, z = 0, parent = scene) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === "string" ? mat(m) : m);
     mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
@@ -104,6 +110,8 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const tmp = new THREE.Object3D();
+  const tv = new THREE.Vector3();
+  const view = { portrait: false, offY: 0 }; // tela atual, para os planos de câmera
 
   // ---------- Layout (campo maior) ----------
   const FW = 36, FD = 21, FZ = -1.5;                  // alambrado
@@ -120,7 +128,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   }
   const groundTex = grassTex("#6fae4f"); groundTex.repeat.set(500 / 2.2, 500 / 2.2);
-  flat(500, 500, new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }), 0, 0, 0);
+  flat(500, 500, new THREE.MeshLambertMaterial({ map: groundTex }), 0, 0, 0);
   box(160, 0.1, 3.6, "#5a5b60", 0, 0.05, ROAD_Z);
   box(160, 0.22, 0.4, "#d6d1c4", 0, 0.11, ROAD_Z - 2);
   for (let i = 0; i < 30; i++) box(1.4, 0.02, 0.16, "#ecebe4", -60 + i * 4, 0.11, ROAD_Z + 0.2);
@@ -129,14 +137,14 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   gravelTex.wrapS = gravelTex.wrapT = THREE.RepeatWrapping;
   function gravel(x0, x1, z0, z1) {
     const t = gravelTex.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 2.4, (z1 - z0) / 2.4);
-    box(x1 - x0, 0.08, z1 - z0, new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), (x0 + x1) / 2, 0.04, (z0 + z1) / 2).castShadow = false;
+    box(x1 - x0, 0.08, z1 - z0, new THREE.MeshLambertMaterial({ map: t }), (x0 + x1) / 2, 0.04, (z0 + z1) / 2).castShadow = false;
   }
   gravel(GATE_X - 1.2, GATE_X + 1.2, FRONT + 0.2, ROAD_Z - 2.2);
 
   // ---------- Gramado e linhas do campo ----------
   const apronTex = grassTex("#4b8f43"); apronTex.repeat.set((FW - 0.2) / 1.6, (FD - 0.2) / 1.6);
-  box(FW - 0.2, 0.15, FD - 0.2, new THREE.MeshStandardMaterial({ map: apronTex, roughness: 1 }), 0, 0.075, FZ);
-  const stripeMats = ["#5ea853", "#549c4a"].map((c) => { const t = grassTex(c, 8); t.repeat.set(PW / 16 / 0.9, (PD + 2) / 0.9); return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); });
+  box(FW - 0.2, 0.15, FD - 0.2, new THREE.MeshLambertMaterial({ map: apronTex }), 0, 0.075, FZ);
+  const stripeMats = ["#5ea853", "#549c4a"].map((c) => { const t = grassTex(c, 8); t.repeat.set(PW / 16 / 0.9, (PD + 2) / 0.9); return new THREE.MeshLambertMaterial({ map: t }); });
   for (let i = 0; i < 16; i++) box(PW / 16, 0.02, PD + 2, stripeMats[i % 2], -PW / 2 + PW / 32 + (i * PW) / 16, 0.16, FZ).castShadow = false;
   const lineMat = mat("#f4f2ea");
   const line = (w, d, x, z, parent = scene) => { const l = box(w, 0.03, d, lineMat, x, 0.18, z, parent); l.castShadow = false; };
@@ -174,13 +182,13 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       const txt = `GRUPO ${label}`, tw = textW(txt) + 2;
       const tex = pixTex(tw, 9, (g) => pixText(g, txt, 1, 1, 1, "#f4f2ea"));
       const lw = Math.min(zoneW * 0.6, zoneRows > 1 ? 7.5 : 9.5);
-      flat(lw, (lw * 9) / tw, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, roughness: 1 }), x, 0.2, labelZ, zoneGroup);
+      flat(lw, (lw * 9) / tw, new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.5 }), x, 0.2, labelZ, zoneGroup);
       // placa alta com a letra do grupo, visível por cima dos jogadores
       const px = x - zoneW / 2 + 0.8;
       box(0.12, 3.4, 0.12, "#203127", px, 1.7, labelZ, zoneGroup);
       const sign = new THREE.Group(); sign.position.set(px, 3.7, labelZ); sign.rotation.y = FACE_CAM; zoneGroup.add(sign);
       box(1.7, 1.7, 0.14, "#16211a", 0, 0, 0, sign);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: pixTex(9, 9, (g) => { g.fillStyle = "#1c2a21"; g.fillRect(0, 0, 9, 9); pixText(g, label, 2, 1, 1, "#ffd23f"); }), toneMapped: false }));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: pixTex(9, 9, (g) => { g.fillStyle = "#1c2a21"; g.fillRect(0, 0, 9, 9); pixText(g, label, 2, 1, 1, colorOf(label)); }), toneMapped: false }));
       face.position.z = 0.08; sign.add(face);
       return { label, x, zc, members: DRAW.filter((d) => d.groupLabel === label) };
     });
@@ -249,9 +257,9 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     if (low && Math.abs(p.x - GATE_X) < TUNNEL_HALF && s.line) continue;
     tierList.push({ s, i, d, p, h: 0.5 + i * ROW_H, yaw: yawOf(s) });
   }
-  const tiers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), tierList.length);
+  const tiers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), tierList.length);
   const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), tierList.length);
-  tiers.castShadow = tiers.receiveShadow = seats.receiveShadow = true;
+  tiers.receiveShadow = seats.receiveShadow = true;
   tierList.forEach((r, k) => {
     tmp.rotation.set(0, r.yaw, 0);
     tmp.position.set(r.p.x, r.h / 2, r.p.z); tmp.scale.set(r.p.len * 1.04, r.h, ROW_D * 1.01); tmp.updateMatrix(); tiers.setMatrixAt(k, tmp.matrix);
@@ -277,7 +285,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     for (let i = 0; i < samples.length - 1; i++) for (let k = 0; k < R - 1; k++) { const a = i * R + k, c = a + R; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+    const m = new THREE.Mesh(g, material); m.receiveShadow = true; scene.add(m); return m;
   }
   // fachada: membrana branca com recortes em X que diminuem para o alto (linhas de cima menores)
   const facadeTex = pixTex(48, 64, (g) => {
@@ -330,12 +338,20 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   const BZ = BACK - ROW0, B_DEPTH = ROWS * ROW_D, LX = -FW / 2 - ROW0, L_LEN = 2 * B_HALF;
 
   // Placas de LED em volta do campo (no lugar do alambrado)
+  const leds = [];
   function ledBoard(text, x0, z0, x1, z1) {
     const len = Math.hypot(x1 - x0, z1 - z0), alongX = z0 === z1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     box(alongX ? len : 0.16, 0.95, alongX ? 0.16 : len, "#15181c", cx, 0.48, cz);
-    const tw = Math.round(len / (0.85 / 11)), unit = textW(text) + 14, n = Math.max(1, Math.floor(tw / unit));
-    const tex = pixTex(tw, 11, (g, w, h) => { g.fillStyle = "#0b0e12"; g.fillRect(0, 0, w, h); for (let k = 0; k < n; k++) pixText(g, text, Math.round(((k + 0.5) * w) / n), 2, 1, k % 2 ? "#5bd94f" : "#ffd23f", "center"); });
-    const ledMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(1.3, 1.3, 1.3) });
+    const tw = Math.round(len / (0.85 / 11));
+    const write = (g, w, h, msg, c1, c2) => {
+      const unit = textW(msg) + 14, n = Math.max(1, Math.floor(w / unit));
+      g.fillStyle = "#0b0e12"; g.fillRect(0, 0, w, h);
+      for (let k = 0; k < n; k++) pixText(g, msg, Math.round(((k + 0.5) * w) / n), 2, 1, k % 2 ? c2 : c1, "center");
+    };
+    const tex = pixTex(tw, 11, (g, w, h) => write(g, w, h, text, "#ffd23f", "#5bd94f"));
+    tex.wrapS = THREE.RepeatWrapping;
+    leds.push({ tex, set: (msg, c1, c2) => { write(tex.image.getContext("2d"), tw, 11, msg ?? text, c1 ?? "#ffd23f", c2 ?? "#5bd94f"); tex.needsUpdate = true; } });
+    const ledMat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: new THREE.Color(1, 1, 1) });
     for (const sg of [-1, 1]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.85), ledMat);
       m.position.set(cx + (alongX ? 0 : sg * 0.085), 0.48, cz + (alongX ? sg * 0.085 : 0));
@@ -343,39 +359,26 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       scene.add(m);
     }
   }
+  const setLeds = (msg, c1, c2) => leds.forEach((l) => l.set(msg, c1, c2));
   ledBoard("BEM-VINDOS AO LIXÃO", -FW / 2, BACK, FW / 2, BACK);
   ledBoard("COPINHA", -FW / 2, BACK, -FW / 2, FRONT);
   ledBoard("COPINHA", FW / 2, BACK, FW / 2, FRONT);
   ledBoard("COPINHA DOS LIXOS", -FW / 2, FRONT, GATE_X - GATE_W / 2, FRONT);
   ledBoard("COPINHA DOS LIXOS", GATE_X + GATE_W / 2, FRONT, FW / 2, FRONT);
 
-  const crowdBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.42, 0.26), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), crowd.length);
-  const crowdHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), crowd.length);
-  const crowdArm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.34, 0.09), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), crowd.length * 2);
-  crowdBody.castShadow = true;
+  // Torcida: a barra (atrás do gol do fundo) pula sem parar
+  const stands = createCrowd(crowd.map((p) => ({ ...p, barra: p.z < BACK - 2 && Math.abs(p.x) < 8 })));
+  scene.add(stands.mesh);
   const cc = new THREE.Color();
-  crowd.forEach((p, i) => { crowdBody.setColorAt(i, cc.set(p.c)); crowdHead.setColorAt(i, cc.set(p.sk)); crowdArm.setColorAt(i * 2, cc.set(p.sk)); crowdArm.setColorAt(i * 2 + 1, cc.set(p.sk)); });
-  scene.add(crowdBody, crowdHead, crowdArm);
   let cheer = 0;
-  function updateCrowd(t) {
-    const up0 = Math.min(1, cheer * 1.6);
-    crowd.forEach((p, i) => {
-      const wave = Math.max(0, Math.sin(t * 9 + p.ph));
-      const barra = p.z < BACK - 2 && Math.abs(p.x) < 8 ? Math.max(0, Math.sin(t * 7.5 + p.x * 0.12)) * 0.26 : 0; // a barra pula sem parar
-      const jump = Math.max(barra, wave * 0.3 * cheer) + Math.max(0, Math.sin(t * 1.7 + p.ph)) * 0.03;
-      tmp.rotation.set(0, p.r, 0); tmp.scale.setScalar(1);
-      tmp.position.set(p.x, p.y + jump, p.z); tmp.updateMatrix(); crowdBody.setMatrixAt(i, tmp.matrix);
-      tmp.position.y += 0.32; tmp.updateMatrix(); crowdHead.setMatrixAt(i, tmp.matrix);
-      // braços: abaixados ao lado do corpo, levantam e balançam quando a torcida vibra
-      const up = up0 * (0.55 + 0.45 * wave);
-      for (const side of [-1, 1]) {
-        const off = side * (0.21 + up * 0.03);
-        tmp.position.set(p.x + off * p.tx, p.y + jump + 0.02 + up * 0.46, p.z + off * p.tz);
-        tmp.rotation.set(0, p.r, -side * up * (0.25 + 0.2 * Math.sin(t * 12 + p.ph)));
-        tmp.updateMatrix(); crowdArm.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), tmp.matrix);
-      }
-    });
-    crowdBody.instanceMatrix.needsUpdate = crowdHead.instanceMatrix.needsUpdate = crowdArm.instanceMatrix.needsUpdate = true;
+  // "Ola": a onda nasce onde o jogador chegou e corre pela arquibancada
+  const wave = { r: 999 };
+  function startWave(x, z) { stands.uniforms.uWave.value.set(x, z, 0, 1); wave.r = 0; }
+  function updateCrowd(t, dt) {
+    const u = stands.uniforms;
+    u.uT.value = t; u.uCheer.value = cheer;
+    u.uFlash.value = Math.max(0, u.uFlash.value - dt * 0.7);
+    if (wave.r < 70) { wave.r += dt * 26; u.uWave.value.z = wave.r; } else u.uWave.value.w = 0;
   }
 
   // ---------- Árvores ----------
@@ -390,7 +393,6 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   }
   [[1.25, 2.6, 1.6, "#295f31"], [1.0, 2.3, 3.0, "#2f6d37"], [0.7, 2.0, 4.3, "#357a3d"]].forEach(([r, h, y, c], lvl) => {
     const im = new THREE.InstancedMesh(new THREE.ConeGeometry(r, h, 6), mat(c), pines.length);
-    im.castShadow = true;
     pines.forEach(([x, z, s], i) => { tmp.position.set(x, y * s + 0.5, z); tmp.scale.setScalar(s); tmp.rotation.set(0, i + lvl, 0); tmp.updateMatrix(); im.setMatrixAt(i, tmp.matrix); });
     scene.add(im);
   });
@@ -413,7 +415,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   });
   for (const x of [-20, -13, -8, 8, 13, 19]) { box(0.12, 2.3, 0.12, "#262826", x, 1.15, FRONT + 4.6); box(0.36, 0.3, 0.36, "#262826", x, 2.4, FRONT + 4.6); box(0.24, 0.1, 0.24, glowMat("#ffe2a0", 2.2), x, 2.2, FRONT + 4.6); }
   // luz da rua, para ver o caminhão e o jogador saindo
-  const roadLight = new THREE.PointLight("#ffd9a0", 18, 18, 2); roadLight.position.set(GATE_X, 3.4, ROAD_Z - 2.6); scene.add(roadLight);
+  const roadLight = new THREE.PointLight("#ffd9a0", 30, 18, 2); roadLight.position.set(GATE_X, 5.4, ROAD_Z - 2.6); scene.add(roadLight);
   function bench(x, z, sitters) {
     box(1.8, 0.12, 0.5, "#8a5b36", x, 0.5, z); box(1.8, 0.45, 0.1, "#8a5b36", x, 0.8, z - 0.25);
     for (const dx of [-0.75, 0.75]) box(0.1, 0.5, 0.45, "#2a2a2a", x + dx, 0.25, z);
@@ -453,7 +455,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   {
     const tw = textW("COPINHA") + 4;
     const tex = pixTex(tw, 20, (g, w, h) => { g.fillStyle = "#2c7a3a"; g.fillRect(0, 0, w, h); pixText(g, "COPINHA", 2, 2, 1, "#ffffff"); pixText(g, "LIXO", w / 2, 11, 1, "#ffd23f", "center"); });
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(3.4, (3.4 * 20) / tw), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(3.4, (3.4 * 20) / tw), new THREE.MeshLambertMaterial({ map: tex }));
     s.position.set(0.08, 2.75, 1.29); truckBody.add(s);
     const s2 = s.clone(); s2.position.z = -1.29; s2.rotation.y = Math.PI; truckBody.add(s2);
   }
@@ -466,7 +468,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   const chevTex = pixTex(16, 8, (g) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) { g.fillStyle = (x + y) % 8 < 4 ? "#ff8a1c" : "#151518"; g.fillRect(x, y, 1, 1); } });
   box(0.95, 1.5, 2.6, "#2c7a3a", 0.47, -0.75, 0, hatch);
   box(1.85, 1.45, 2.6, "#2c7a3a", 0.92, -2.25, 0, hatch);
-  const chev = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ map: chevTex, roughness: 1 }));
+  const chev = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshLambertMaterial({ map: chevTex }));
   chev.position.set(0.96, -0.75, 0); chev.rotation.y = Math.PI / 2; hatch.add(chev);
   box(0.05, 0.75, 2.05, "#0c0c10", 1.86, -2.0, 0, hatch);                                  // boca da caçamba
   box(0.3, 0.3, 0.3, "#1b1b1f", 1.75, -1.95, -0.5, hatch); box(0.26, 0.26, 0.26, "#c0453a", 1.78, -1.92, 0.3, hatch); // lixo aparecendo
@@ -497,44 +499,9 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   const EXHAUST = new THREE.Vector3(-2.5, 4.25, 1.05);
 
   // ---------- Partículas em pixel: "lit" (fumaça, papel, confete) e "glow" (faíscas, fogos) ----------
-  function makeParticles(material, MAX) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, MAX);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false;
-    const list = Array.from({ length: MAX }, () => ({ alive: false }));
-    tmp.scale.setScalar(0); tmp.position.set(0, -50, 0); tmp.rotation.set(0, 0, 0); tmp.updateMatrix();
-    for (let i = 0; i < MAX; i++) { mesh.setMatrixAt(i, tmp.matrix); mesh.setColorAt(i, cc.set("#ffffff")); }
-    scene.add(mesh);
-    let idx = 0;
-    return {
-      emit(n, make) {
-        for (let k = 0; k < n; k++) {
-          const i = idx; idx = (idx + 1) % MAX;
-          const q = Object.assign(list[i], { alive: true, life: 0, max: 1, g: -6, drag: 0, size: 0.15, grow: 0, spin: 0, rot: Math.random() * 6, flutter: 0, floor: true, flat: false, boost: 1 }, make(k));
-          mesh.setColorAt(i, cc.set(q.color).multiplyScalar(q.boost));
-        }
-        mesh.instanceColor.needsUpdate = true;
-      },
-      update(dt) {
-        for (let i = 0; i < MAX; i++) {
-          const q = list[i]; if (!q.alive) continue;
-          q.life += dt;
-          if (q.life >= q.max) { q.alive = false; tmp.scale.setScalar(0); tmp.position.set(0, -50, 0); tmp.updateMatrix(); mesh.setMatrixAt(i, tmp.matrix); continue; }
-          q.vel.y += q.g * dt;
-          if (q.flutter) q.vel.x += Math.sin(q.life * 7 + q.rot) * q.flutter * dt;
-          q.vel.multiplyScalar(Math.max(0, 1 - q.drag * dt));
-          q.pos.addScaledVector(q.vel, dt);
-          if (q.floor && q.pos.y < 0.2) { q.pos.y = 0.2; q.vel.set(0, 0, 0); q.spin = 0; }
-          q.rot += q.spin * dt;
-          const sz = Math.max(0, q.size + q.grow * q.life) * Math.min(1, (q.max - q.life) / (0.25 * q.max));
-          tmp.position.copy(q.pos); tmp.rotation.set(q.rot, q.rot * 0.7, 0); tmp.scale.set(sz, q.flat ? sz * 0.25 : sz, sz);
-          tmp.updateMatrix(); mesh.setMatrixAt(i, tmp.matrix);
-        }
-        mesh.instanceMatrix.needsUpdate = true;
-      },
-    };
-  }
-  const lit = makeParticles(new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), 1800);
-  const glow = makeParticles(new THREE.MeshBasicMaterial({ toneMapped: false }), 1600);
+  const lit = createParticles(new THREE.MeshLambertMaterial({ flatShading: true }), 1800);
+  const glow = createParticles(new THREE.MeshBasicMaterial({ toneMapped: false }), 1600);
+  scene.add(lit.mesh, glow.mesh);
   const emit = (n, make) => lit.emit(n, make);
   function updateParts(dt) { lit.update(dt); glow.update(dt); }
   const dust = (pos) => emit(12, () => ({ pos: pos.clone().add(new THREE.Vector3(rnd(-0.3, 0.3), 0.15, rnd(-0.3, 0.3))), vel: new THREE.Vector3(rnd(-1.8, 1.8), rnd(0.6, 1.5), rnd(-1.8, 1.8)), g: -3, drag: 2.5, size: rnd(0.16, 0.26), grow: -0.15, max: rnd(0.45, 0.75), color: pick(["#d9d2c2", "#c8c0ae", "#e6e0d2"]), floor: false }));
@@ -545,11 +512,30 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
 
   // ================= Clima de noite de copa =================
   const rowY = (s) => 0.5 + s * 0.6 + 0.45;
-  // Se o aparelho engasgar, desliga o brilho e as sombras e solta menos partículas
-  let lowQ = false, perfT = 0, perfN = 0;
+  // Qualidade por níveis: se o aparelho engasgar, a cena vai ficando mais leve
+  const LEVELS = [
+    { shadowEvery: 1, bloom: true, coarse: 0 },
+    { shadowEvery: 3, bloom: true, coarse: 0 },  // sombra menos vezes, menos partículas
+    { shadowEvery: 4, bloom: false, coarse: 0 }, // sem brilho
+    { shadowEvery: 0, bloom: false, coarse: 1 }, // sem sombra, pixel maior
+  ];
+  let level = 0, lowQ = false, perfT = 0, perfN = 0, frameN = 0;
   function degrade() {
-    lowQ = true; bloomPass.enabled = false;
-    scene.traverse((o) => { if (o.isSpotLight) o.castShadow = false; });
+    level++; lowQ = true;
+    const q = LEVELS[level];
+    bloomPass.enabled = q.bloom;
+    if (!q.shadowEvery) scene.traverse((o) => { if (o.isSpotLight) o.castShadow = false; });
+    if (q.coarse) frame();
+  }
+  // Mede a cada 45 quadros. TV que desenha a 30 por segundo não é engasgo:
+  // os níveis fortes só entram abaixo disso.
+  function watchPerf(raw) {
+    if (level >= LEVELS.length - 1 || raw > 0.5) return;
+    perfN++; if (perfN <= 15) return;
+    perfT += raw;
+    if (perfN < 60) return;
+    const avg = perfT / 45; perfN = perfT = 0;
+    if (avg > (level === 0 ? 0.023 : 0.04)) degrade();
   }
   // Sinalizadores vermelhos na torcida: faíscas brilhando + fumaça subindo para o campo
   const flares = [
@@ -645,7 +631,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 1);
     // de frente para a rua, atrás do grupo
     const wall = new THREE.Group(); wall.position.set(GATE_X + 5.4, 0, FRONT + 4.2); scene.add(wall);
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.4), new THREE.MeshLambertMaterial({ map: tex }));
     cloth.position.y = 1.3; cloth.castShadow = cloth.receiveShadow = true; wall.add(cloth);
     for (const dx of [-1.52, 1.52]) box(0.08, 2.6, 0.08, "#2c2f38", dx, 1.3, -0.03, wall);
     pressItems.push({ obj: wall, dx: 5.4, face: 0 });
@@ -679,7 +665,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   }
   const fanParts = [["legs", [0.3, 0.45, 0.2]], ["body", [0.4, 0.45, 0.26]], ["head", [0.26, 0.26, 0.26]], ["arm", [0.1, 0.42, 0.1]]];
   const fanMesh = Object.fromEntries(fanParts.map(([k, [w, h, d]]) => {
-    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }), fans.length * (k === "arm" ? 2 : 1));
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ flatShading: true }), fans.length * (k === "arm" ? 2 : 1));
     scene.add(m); return [k, m];
   }));
   fans.forEach((f, i) => {
@@ -688,7 +674,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     // alguns da primeira fileira seguram sinalizador
     if (Math.abs(f.x - GATE_X) < 2.3 && i % 4 === 0) {
       f.flare = { pos: new THREE.Vector3(), wind: new THREE.Vector3(0, 0, -0.2), street: true, smokeT: Math.random() * 0.1 };
-      f.stick = box(0.1, 0.35, 0.1, glowMat("#ff3020", 4), 0, -50, 0); f.stick.castShadow = false;
+      f.stick = box(0.1, 0.35, 0.1, glowMat("#ff3020", 4), 0, -50, 0); f.stick.castShadow = false; moving.add(f.stick);
     }
   });
   // uma luz vermelha só para o corredor (cada luz pesa em todos os objetos da cena)
@@ -724,7 +710,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     const [c1, c2] = flagPairs[i % flagPairs.length];
     const tex = pixTex(12, 8, (g) => { g.fillStyle = c1; g.fillRect(0, 0, 12, 8); g.fillStyle = c2; g.fillRect(4, 0, 4, 8); });
     const pivot = new THREE.Group(); pivot.position.set(pos.x, pos.y + 2.3, pos.z); scene.add(pivot);
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 1 }));
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
     cloth.position.set(0.8, -0.5, 0); cloth.castShadow = true; pivot.add(cloth);
     flags.push({ pivot, ph: Math.random() * 6, base: onLeft ? 0 : -Math.PI / 2 });
   });
@@ -737,18 +723,18 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   });
   const bigGeo = new THREE.PlaneGeometry(13, 4.4, 26, 9);
   const bigBase = bigGeo.attributes.position.array.slice();
-  const bigFlag = new THREE.Mesh(bigGeo, new THREE.MeshStandardMaterial({ map: bigTex, side: THREE.DoubleSide, roughness: 1, flatShading: true }));
+  const bigFlag = new THREE.Mesh(bigGeo, new THREE.MeshLambertMaterial({ map: bigTex, side: THREE.DoubleSide, flatShading: true }));
   const slope = Math.atan2(0.6, 0.95);
   bigFlag.rotation.x = -(Math.PI / 2 - slope);
   bigFlag.position.set(-1, rowY(2) + 1.05, BZ - 1.9);
-  bigFlag.castShadow = bigFlag.receiveShadow = true; scene.add(bigFlag);
+  bigFlag.receiveShadow = true; scene.add(bigFlag); moving.add(bigFlag);
   function updateBigFlag(t) {
     const a = bigGeo.attributes.position;
     for (let i = 0; i < a.count; i++) {
       const x = bigBase[i * 3], y = bigBase[i * 3 + 1];
       a.array[i * 3 + 2] = Math.sin(x * 0.9 + t * 3.2) * 0.22 + Math.sin(y * 1.6 + t * 2.1 + x * 0.3) * 0.14;
     }
-    a.needsUpdate = true; bigGeo.computeVertexNormals();
+    a.needsUpdate = true;
   }
   // Tecidos da torcida: faixas compridas que descem do anel de cima até as
   // fileiras de baixo, por cima da galera, como nas arquibancadas sul-americanas.
@@ -770,7 +756,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+    const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; scene.add(mesh); moving.add(mesh);
     cloths.push({ geo, base: Float32Array.from(pos), N, lx: s.nx * LIFT_OUT, lz: s.nz * LIFT_OUT, ph: Math.random() * 6 });
   }
   const back = (x) => ({ cx: x, cz: BACK, nx: 0, nz: -1, line: 1 });
@@ -925,7 +911,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
           g.fillStyle = col; g.fillRect(x, y, 1, 1);
         }
       });
-      shirtMats.set(key, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, flatShading: true }));
+      shirtMats.set(key, new THREE.MeshLambertMaterial({ map: tex, flatShading: true }));
     }
     return shirtMats.get(key);
   }
@@ -998,11 +984,12 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     p.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     let trophy = null;
     if (item.champion) { trophy = buildTrophy(); trophy.position.set(0, 1.0, 0.02); torso.add(trophy); if (PARTY) trophy.visible = false; }
-    p.scale.setScalar(1.35);
+    bakeRig(p, moving, { plain: new Set(mats.values()), tinted });
+    p.scale.setScalar(1.35); p.visible = false;
     scene.add(p);
     const tag = document.createElement("div");
     tag.className = item.champion ? "d3-tag is-champ" : "d3-tag";
-    tag.textContent = (item.champion ? "🏆 " : "") + item.playerName; tagsEl.appendChild(tag);
+    tag.textContent = (item.champion ? "🏆 " : "") + item.playerName; tag.style.visibility = "hidden"; tagsEl.appendChild(tag);
     return { p, body, torso, head, legs, arms, tag, trophy, colors: [kit.c, kit.a ?? kit.t, "#ffd23f"], seed: Math.random() * 6 };
   }
   function pose(w, o) {
@@ -1017,7 +1004,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     pose(w, {
       thigh: [-s * 0.8, s * 0.8], knee: [Math.max(0, c) * 1.3, Math.max(0, -c) * 1.3],
       shX: [s * 0.9, -s * 0.9], shZ: [-0.08, 0.08], el: [-0.9, -0.9],
-      lean: -0.18, bob: Math.abs(s) * 0.09, headX: 0.12,
+      lean: 0.24, bob: Math.abs(s) * 0.12, headX: -0.18, headY: s * 0.06,
     });
   }
   // comemoração: pula com os braços para cima balançando
@@ -1031,43 +1018,256 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     return air;
   }
 
-  // ================= Sorteio (mesma sequência do original) =================
-  let placed = 0, phase = "name", tick = 0, timers = [], walkers = [];
-  const reduced = reducedMotion;
-
-  function renderBoard() {
-    const done = placed >= DRAW.length, cur = DRAW[placed];
-    const pool = DRAW.slice(placed);
-    const shown = phase === "name" ? (pool.length ? pool[(tick * 3 + 1) % pool.length] : null) : cur;
-    const letter = phase === "name" ? "?" : phase === "group" ? LABELS[tick % LABELS.length] : cur?.groupLabel ?? "?";
-    onBoard({ placed, total: DRAW.length, phase, tick, done, name: shown?.playerName ?? "", team: cur?.teamName ?? "", letter, champion: Boolean(cur?.champion) });
+  // ================= Luzes do show =================
+  const fxMesh = (geo, color, map = null, parent = scene) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+    m.layers.set(FX_LAYER); m.visible = false; parent.add(m); moving.add(m); return m;
+  };
+  const fade = (m, k) => { m.material.opacity = k; m.visible = k > 0.004; };
+  // degradês em degraus, para combinar com o pixel art
+  const fadeUp = pixTex(1, 12, (g, w, h) => { for (let y = 0; y < h; y++) { g.fillStyle = `rgba(255,255,255,${((y + 1) / h) ** 1.6})`; g.fillRect(0, y, 1, 1); } });
+  const fadeDown = pixTex(1, 12, (g, w, h) => { for (let y = 0; y < h; y++) { g.fillStyle = `rgba(255,255,255,${(1 - y / h) ** 1.3})`; g.fillRect(0, y, 1, 1); } });
+  const seam = pixTex(9, 1, (g) => { for (let x = 0; x < 9; x++) { g.fillStyle = `rgba(255,255,255,${1 - Math.abs(x - 4) / 5})`; g.fillRect(x, 0, 1, 1); } });
+  const frameTex = pixTex(40, 24, (g, w, h) => { g.fillStyle = "rgba(255,255,255,0.34)"; g.fillRect(0, 0, w, h); g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, 1); g.fillRect(0, h - 1, w, 1); g.fillRect(0, 0, 1, h); g.fillRect(w - 1, 0, 1, h); });
+  // tapete de luz de cada grupo: pisca com a roleta e acende no sorteado
+  for (const z of zones) {
+    const geo = new THREE.PlaneGeometry(zoneW - 0.5, zoneD - 0.5); geo.rotateX(-Math.PI / 2);
+    z.glow = fxMesh(geo, colorOf(z.label), frameTex); z.glow.position.set(z.x, 0.215, z.zc); z.k = 0; z.hold = 0;
   }
-  function clearTimers() { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; }
-  function runPhase() {
-    clearTimers(); renderBoard();
-    if (placed >= DRAW.length) return finish();
-    if (phase === "show") {
-      enter(DRAW[placed]);
-      timers.push(setTimeout(() => { placed++; phase = "name"; runPhase(); }, DRAW[placed].champion && !reduced ? SEED_SHOW_MS : SHOW_MS));
-      return;
+  // feixes que descem da cobertura
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  const beams = PARTY ? [] : stadiumSpots.map((sp, i) => {
+    const geo = new THREE.CylinderGeometry(0.12, 1.9, 1, 10, 1, true); geo.translate(0, -0.5, 0);
+    const m = fxMesh(geo, "#fff1d2", fadeDown); m.position.copy(sp.position);
+    return { m, aim: new THREE.Vector3(0, 0, FZ), ph: i * 1.7, dir: new THREE.Vector3() };
+  });
+  // coluna de luz no lugar do sorteado, e o anel que se abre na chegada
+  const pillar = fxMesh(new THREE.CylinderGeometry(1.05, 1.05, 11, 14, 1, true), "#ffffff", fadeUp);
+  const shocks = PARTY ? [] : [0, 1, 2].map(() => { const g = new THREE.RingGeometry(0.82, 1, 24); g.rotateX(-Math.PI / 2); return { m: fxMesh(g, "#ffffff"), k: 1, size: 5 }; });
+  // luz que vaza da tampa do caminhão antes de abrir, e o clarão quando abre
+  const leaks = PARTY ? [] : [1.36, -1.36].map((z) => { const m = fxMesh(new THREE.PlaneGeometry(1.1, 3), "#ffd27a", seam, truckBody); m.position.set(2.62, 2.4, z); return m; });
+  const mouth = fxMesh(new THREE.PlaneGeometry(2.2, 2.4), "#ffdf9a", null, truckBody); mouth.position.set(2.72, 2.35, 0); mouth.rotation.y = Math.PI / 2;
+  const rayGeo = new THREE.CylinderGeometry(2.6, 1.05, 6, 10, 1, true); rayGeo.translate(0, 3, 0); rayGeo.rotateZ(-Math.PI / 2);
+  const ray = fxMesh(rayGeo, "#ffcf7a", fadeUp, truckBody); ray.position.set(2.7, 2.3, 0);
+  let sus = 0, susGoal = 0, burst = 0, focusSpot = null, pillarK = 0, gatePyro = 0, allDone = false, truckKick = 0;
+  const susPulse = (t) => 0.6 + 0.4 * Math.sin(t * (10 + sus * 16));
+  function shockwave(pos, color, size = 5) {
+    const s0 = shocks.reduce((a, b) => (b.k > a.k ? b : a), shocks[0]); if (!s0) return;
+    s0.k = 0; s0.size = size; s0.m.material.color.set(color); s0.m.position.set(pos.x, 0.24, pos.z);
+  }
+  function updateShow(dt, t) {
+    if (PARTY) return;
+    sus += (susGoal - sus) * Math.min(1, dt * (susGoal > sus ? 1.6 : 9));
+    burst = Math.max(0, burst - dt * 1.5);
+    // refletores baixam no suspense e voltam com força na revelação
+    const power = 1.25 * (1 - 0.55 * sus) + burst * 0.5;
+    for (const sp of stadiumSpots) sp.intensity += (power - sp.intensity) * Math.min(1, dt * 7);
+    truckLight.intensity = 40 * (1 - 0.5 * sus) + 26 * burst;
+    zones.forEach((z, i) => {
+      const goal = allDone ? 0.3 + 0.3 * Math.sin(t * 4 - i * 1.6) : z.hold;
+      z.k += (goal - z.k) * Math.min(1, dt * 6); fade(z.glow, Math.min(1, z.k) * 0.5);
+    });
+    beams.forEach((b, i) => {
+      const x = Math.sin(t * 0.55 + b.ph) * 13, z = FZ + Math.cos(t * 0.43 + b.ph * 1.3) * 6;
+      if (focusSpot) tv.set(focusSpot.x, 0.2, focusSpot.z); else tv.set(x, 0.2, z);
+      b.aim.lerp(tv, Math.min(1, dt * (focusSpot ? 5 : 1.6)));
+      b.dir.copy(b.aim).sub(b.m.position); const len = b.dir.length();
+      b.m.scale.set(1, len, 1); b.m.quaternion.setFromUnitVectors(DOWN, b.dir.divideScalar(len));
+      if (allDone) b.m.material.color.set(GROUP_COLORS[(i + Math.floor(t * 1.5)) % LABELS.length]); else b.m.material.color.set(focusSpot ? focusSpot.color : "#fff1d2");
+      fade(b.m, level > 1 ? 0 : allDone ? 0.16 : focusSpot ? 0.2 : 0.06 + 0.06 * sus);
+    });
+    pillarK += ((focusSpot ? 1 : 0) - pillarK) * Math.min(1, dt * 5);
+    if (focusSpot) { pillar.material.color.set(focusSpot.color); pillar.position.set(focusSpot.x, 5.7, focusSpot.z); }
+    pillar.scale.set(1.5 - 0.5 * pillarK, 1, 1.5 - 0.5 * pillarK); pillar.rotation.y = t * 1.5; fade(pillar, pillarK * (0.42 + 0.12 * Math.sin(t * 14)));
+    for (const w of shocks) { if (w.k < 1) w.k = Math.min(1, w.k + dt * 1.7); const e = 1 - (1 - w.k) ** 3; w.m.scale.setScalar(0.6 + e * w.size); fade(w.m, (1 - w.k) * 0.9); }
+    const glowing = Math.max(sus * susPulse(t), burst);
+    leaks.forEach((m) => { m.scale.x = 0.1 + glowing * 0.5; fade(m, glowing * (0.22 + 0.2 * Math.max(0, Math.sin(t * 31)))); });
+    fade(mouth, Math.max(sus * 0.7, burst)); fade(ray, burst * 0.34);
+    leds.forEach((l, i) => { l.tex.offset.x = (l.tex.offset.x + dt * (0.03 + 0.12 * burst) * (i % 2 ? -1 : 1)) % 1; });
+    // jatos de fogo no portão quando o grupo sai
+    if (gatePyro > 0) {
+      gatePyro -= dt;
+      for (const sx of [-1, 1]) glow.emit(lowQ ? 1 : 2, () => ({ pos: new THREE.Vector3(GATE_X + sx * (TUNNEL_HALF + 0.3), 3.5, FRONT + 2.4), vel: new THREE.Vector3(rnd(-0.6, 0.6), rnd(6, 9), rnd(-0.6, 0.6)), g: -6, drag: 0.9, size: rnd(0.2, 0.32), grow: -0.2, max: rnd(0.4, 0.65), color: pick(["#ff6a1c", "#ffb020", "#ffd23f"]), boost: 3, floor: false }));
     }
-    const quick = reduced || DRAW.length - placed === 1;
-    const wait = phase === "name" ? (quick ? 350 : NAME_SPIN_MS) : quick ? 300 : GROUP_SPIN_MS;
-    timers.push(setInterval(() => { tick++; renderBoard(); }, TICK_MS));
-    timers.push(setTimeout(() => {
-      if (phase === "name") phase = "group"; else phase = "show";
-      runPhase();
-    }, wait));
   }
-  function finish() { onDone(); cheer = 1; stadiumSfx.roar(1.2); if (!reduced) { rainLeft = 2.6; finale = 3.2; paperShower(160); } }
 
-  // Jogador sai do caminhão: a tampa abre, ele pula na rua, entra pelo portão e corre até o lugar.
+  // ================= Diretor de TV: planos de câmera =================
+  // Cada plano diz onde a câmera deveria estar; ela chega lá amortecida, sem
+  // tranco. Entre um sorteado e outro há um corte seco, coberto pela vinheta.
+  const cam = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 32, offX: 0, offY: 0 };
+  const want = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 32, offX: 0, offY: 0, time: 1 };
+  const camVel = Array.from({ length: 9 }, () => ({ v: 0 }));
+  const CLOSE = new Set(["truck", "leap", "chase"]); // planos fechados: só o nome de quem está saindo
+  let directing = false, shot = "wide", shotT = 0, star = null, shake = 0, beat = { at: 0, dur: 1 };
+  const starAt = new THREE.Vector3();
+  function go(name) { if (shot !== name) { shot = name; shotT = 0; } }
+  function aimShot() {
+    const m = view.portrait ? -1 : 1, far = view.portrait ? 1.75 : 1;
+    const hatchX = truck.position.x + m * 2.6, p = Math.min(1, Math.max(0, (T - beat.at) / beat.dur));
+    if (star) starAt.copy(star.p.position);
+    want.fov = 32; want.offX = 0; want.offY = view.offY; want.time = 0.7;
+    if (shot === "truck") {
+      // close na tampa: a câmera avança enquanto a roleta perde força
+      want.pos.set(hatchX + m * (9 - 2.4 * p) * far, 2.9 - 0.5 * p, ROAD_Z + (10.5 - 3.4 * p) * far); want.tgt.set(hatchX + m * 0.5, 2.5, ROAD_Z - 0.2);
+      want.fov = 32 - 3 * p; want.time = placed === 0 ? 0.75 : 0.45;
+    } else if (shot === "leap") {
+      want.pos.set(hatchX + m * 7.4 * far, 1.9, ROAD_Z + 9.4 * far); want.tgt.set(hatchX + m * 1.8, 2.4, ROAD_Z - 0.3).lerp(starAt.setY(starAt.y + 1.1), 0.55); want.time = 0.3;
+    } else if (shot === "chase") {
+      // rente ao chão, atrás do sorteado: a torcida fecha dos lados e o letreiro passa por cima
+      want.pos.set(starAt.x + m * 0.9, 2, starAt.z + 6.4 * (view.portrait ? 1.5 : 1)); want.tgt.set(starAt.x * 0.5, 1.7, starAt.z - 6); want.fov = 44; want.time = 0.3;
+    } else if (shot === "zone" && star) {
+      const dist = view.portrait ? 40 : 25; want.tgt.copy(star.spot).setY(1.2).lerp(tv.copy(star.zoneAt), 0.35).lerp(starAt.setY(1.2), star.done ? 0 : 0.35);
+      want.pos.copy(want.tgt).addScaledVector(VIEW_DIR, dist * (1 - 0.06 * Math.min(1, shotT / 3))); want.time = 0.62;
+    } else if (shot === "mid") {
+      // sequência rápida: caminhão e campo no mesmo quadro
+      want.tgt.set(view.portrait ? 1 : -1, 0, FZ + 5.5); want.pos.copy(want.tgt).addScaledVector(VIEW_DIR, view.portrait ? 78 : 47); want.time = 0.8;
+    } else if (shot === "finale" && shotT < 5.2) {
+      // volta por cima do caminhão, rente ao campo, e abre no estádio inteiro
+      const a = -0.75 + shotT * 0.2, k = Math.min(1, shotT / 5.2), d = (26 + 16 * k * k) * (view.portrait ? 2.3 : 1);
+      want.tgt.set(0, 1.5, FZ + 0.5); want.pos.set(Math.sin(a) * d, (7 + 13 * k * k) * (view.portrait ? 1.4 : 1), FZ + Math.cos(a) * d); want.time = 1.1;
+    } else {
+      // plano geral, com um balanço leve de câmera na mão
+      const a = Math.sin(shotT * 0.16) * 0.05; tv.copy(finalCam.pos).sub(finalCam.target).applyAxisAngle(UP, a);
+      want.tgt.copy(finalCam.target); want.pos.copy(want.tgt).add(tv); want.offX = finalCam.offX; want.offY = finalCam.offY; want.time = 1.3;
+    }
+  }
+  const UP = new THREE.Vector3(0, 1, 0);
+  function snapCam() {
+    aimShot(); cam.pos.copy(want.pos); cam.tgt.copy(want.tgt); cam.fov = want.fov; cam.offX = want.offX; cam.offY = want.offY;
+    camVel.forEach((v) => (v.v = 0));
+  }
+  /** Corte: a vinheta cobre a tela e a câmera troca de lugar por trás dela. */
+  function cutTo(name) { onCut(); later(0.2, () => { star = null; go(name); snapCam(); }); }
+  function updateDirector(dt, t) {
+    shotT += dt; aimShot();
+    const s = want.time; let i = 0;
+    for (const k of ["x", "y", "z"]) { cam.pos[k] = smoothDamp(cam.pos[k], want.pos[k], camVel[i++], s, dt); cam.tgt[k] = smoothDamp(cam.tgt[k], want.tgt[k], camVel[i++], s * 0.85, dt); }
+    cam.fov = smoothDamp(cam.fov, want.fov, camVel[6], s, dt); cam.offX = smoothDamp(cam.offX, want.offX, camVel[7], s, dt); cam.offY = smoothDamp(cam.offY, want.offY, camVel[8], s, dt);
+    shake = Math.max(0, shake - dt * 1.6);
+    const q = shake * shake * 0.35;
+    camera.position.set(cam.pos.x + Math.sin(t * 71) * q, cam.pos.y + Math.sin(t * 83 + 1) * q, cam.pos.z);
+    camera.lookAt(cam.tgt); camera.rotateZ(Math.sin(t * 57 + 2) * q * 0.05);
+    camera.fov = cam.fov;
+    camera.setViewOffset(innerWidth, innerHeight, cam.offX, cam.offY, innerWidth, innerHeight); // também refaz a projeção
+  }
+
+  // ================= Relógio da cena =================
+  // Tudo anda pelo mesmo relógio (T): a câmera lenta segura a roleta, a corrida
+  // e as partículas juntas, e com a aba escondida nada sai de sincronia.
+  let T = 0, warp = 1, warpK = 1, warpT = 0, tasks = [];
+  const later = (sec, fn) => tasks.push({ at: T + sec, fn });
+  function clearTimers() { tasks = []; }
+  function runTasks() {
+    for (;;) {
+      let due = null;
+      for (const k of tasks) if (k.at <= T && (!due || k.at < due.at)) due = k;
+      if (!due) return;
+      tasks = tasks.filter((k) => k !== due); due.fn();
+    }
+  }
+  const slowMo = (k, sec) => { warpK = k; warpT = sec; };
+
+  // ================= Sorteio =================
+  let placed = 0, phase = "name", walkers = [], full = true, letter = "?";
+  const reduced = reducedMotion;
+  // Até 10 sorteados, todos com a sequência completa de câmeras. Com mais gente,
+  // os do meio saem no ritmo rápido; os primeiros, os últimos e o campeão não.
+  const isFull = (i) => !reduced && (DRAW.length <= 10 || i < 2 || i >= DRAW.length - 2 || Boolean(DRAW[i].champion));
+  /** Roleta que perde velocidade: `n` toques em `dur` segundos, cada vez mais espaçados. */
+  function roll(dur, n, fn) { for (let k = 1; k <= n; k++) later(dur * Math.pow(k / n, 1.9), () => fn(k, n)); }
+  function renderBoard(extra = {}) {
+    const cur = DRAW[Math.min(placed, DRAW.length - 1)];
+    onBoard({ placed, total: DRAW.length, phase, done: placed >= DRAW.length, name: cur.playerName, team: cur.teamName ?? "", letter, color: letter === "?" ? "#ffd23f" : colorOf(letter), champion: Boolean(cur.champion), spin: 0, reel: [], ...extra });
+  }
+  function nextDraw() {
+    clearTimers();
+    if (placed >= DRAW.length) return finish();
+    const left = DRAW.length - placed, wasFull = full;
+    full = isFull(placed); phase = "name"; letter = "?"; focusSpot = null;
+    for (const z of zones) z.hold = Math.min(z.hold, 0.14);
+    const spin = reduced ? 0.35 : !full ? 0.8 : placed === 0 ? 2.4 : left === 1 ? 1.2 : 1.5;
+    beat = { at: T, dur: spin }; susGoal = full ? 1 : 0.35; setLeds();
+    if (full) { if (placed === 0) go("truck"); else cutTo("truck"); } else if (shot !== "mid") { if (wasFull) cutTo("mid"); else go("mid"); }
+    // nomes que passam na roleta, terminando no sorteado
+    const names = DRAW.slice(placed).map((d) => d.playerName), n = reduced || left === 1 ? 1 : full ? 16 : 8;
+    const from = Math.floor(Math.random() * names.length);
+    const reel = Array.from({ length: n }, (_, k) => (k === n - 1 ? names[0] : names[(from + k * 3) % names.length]));
+    renderBoard({ spin, reel });
+    if (full) stadiumSfx.riser(spin);
+    if (!reduced) roll(spin, n, (k) => stadiumSfx.tick(k / n));
+    later(spin, revealName);
+  }
+  // Nome definido: a tampa estoura, o jogador salta e a roleta passa para o grupo
+  function revealName() {
+    const item = DRAW[placed];
+    phase = "group"; letter = LABELS[0]; susGoal = 0; renderBoard();
+    if (!reduced) {
+      sus = 0; burst = 1; cheer = 1; shake = full ? 0.9 : 0.4; stands.uniforms.uFlash.value = 1; truckKick = 1;
+      stadiumSfx.slam(); setLeds(item.playerName, "#ffffff", "#ffd23f"); hatchBurst(item);
+      star = enter(item);
+      if (full) { go("leap"); slowMo(item.champion ? 0.25 : 0.4, item.champion ? 0.9 : 0.5); }
+    }
+    const dur = reduced ? 0.3 : !full ? 0.75 : 1.95, final = LABELS.indexOf(item.groupLabel);
+    const n = LABELS.length > 1 ? Math.max(2, Math.round(dur * 7)) : 1;
+    roll(dur, n, (k) => {
+      letter = LABELS[(((final - n + k) % LABELS.length) + LABELS.length) % LABELS.length];
+      if (k === n) return lockGroup();
+      onLetter(letter, colorOf(letter));
+      const z = zones.find((q) => q.label === letter); if (z && !reduced) z.k = 1;
+      stadiumSfx.tick(k / n, 1.5);
+    });
+  }
+  // Grupo definido: o gramado acende, o feixe marca o lugar e a câmera sobe
+  function lockGroup() {
+    const item = DRAW[placed], z = zones.find((q) => q.label === item.groupLabel), color = colorOf(item.groupLabel);
+    phase = "show"; letter = item.groupLabel; renderBoard();
+    if (reduced) { enter(item); z.hold = 0.22; later(0.9, () => { placed++; nextDraw(); }); return; }
+    const spot = spotOf(item);
+    z.k = 1.4; z.hold = 0.55; focusSpot = { x: spot.x, z: spot.z, color };
+    shake = Math.max(shake, 0.6); gatePyro = full ? 0.55 : 0; stands.uniforms.uFlash.value = 1; cheer = 1;
+    stadiumSfx.lock(LABELS.indexOf(item.groupLabel)); setLeds(`${item.playerName} - GRUPO ${item.groupLabel}`, color, "#ffffff");
+    if (full) go("zone");
+    // no ritmo completo quem chama o próximo é a chegada; isto é só garantia
+    later(full ? 7 : 1.05, () => { placed++; nextDraw(); });
+  }
+  function hatchBurst(item) {
+    const at0 = truck.localToWorld(new THREE.Vector3(3.2, 2.2, 0)), out = view.portrait ? -1 : 1, k = lowQ ? 0.4 : 1;
+    // a fumaça sai rente ao chão e para os lados: não tampa o salto
+    lit.emit(Math.round(30 * k), (i) => ({ pos: at0.clone().add(new THREE.Vector3(rnd(-0.3, 0.3), rnd(-1.6, -0.9), rnd(-1, 1))), vel: new THREE.Vector3(out * rnd(0.5, 4), rnd(0, 0.7), (i % 2 ? -1 : 1) * rnd(1.2, 3.4)), g: 0.3, drag: 2.2, size: rnd(0.16, 0.3), grow: 0.28, max: rnd(0.6, 1.1), color: pick(["#e9eef2", "#cfd6dd", "#f7f2e4"]), floor: false }));
+    glow.emit(Math.round(40 * k), () => ({ pos: at0.clone(), vel: new THREE.Vector3(out * rnd(2, 9), rnd(-0.5, 6), rnd(-4, 4)), g: -7, drag: 1.2, size: rnd(0.08, 0.16), max: rnd(0.5, 1), color: pick(["#ffd23f", "#fff2b0", "#ffb020"]), boost: 3 }));
+    const kit = kitFor(item, item.avatar ?? autoLook(item.playerName));
+    lit.emit(Math.round(34 * k), () => ({ pos: at0.clone(), vel: new THREE.Vector3(out * rnd(1, 7), rnd(3, 8), rnd(-3.5, 3.5)), g: -7, drag: 1.4, size: rnd(0.12, 0.2), max: rnd(1.5, 2.4), spin: rnd(-12, 12), flutter: 3, flat: true, color: pick([kit.c, kit.a ?? kit.t, "#ffd23f", "#ffffff"]) }));
+  }
+  // Sorteado chegou ao lugar dele
+  function arrived(wk) {
+    const z = zones.find((q) => q.label === wk.item.groupLabel), color = colorOf(wk.item.groupLabel), pos = wk.p.position, champ = wk.item.champion;
+    z.k = 1.5; z.hold = 0.22; shake = Math.max(shake, 0.45); focusSpot = focusSpot && Math.hypot(focusSpot.x - pos.x, focusSpot.z - pos.z) < 0.5 ? null : focusSpot;
+    shockwave(pos, color); startWave(pos.x, pos.z); addRing(wk); confetti(pos, wk.colors); confetti(pos, [color, "#ffffff"]); paperShower(lowQ ? 20 : 50);
+    cheer = 1; stadiumSfx.roar(champ ? 1 : 0.7);
+    if (champ) { confetti(pos, ["#ffd23f", "#fff2b0", "#ffffff"]); paperShower(80); wk.spotLeft = 2.2; launchFirework(-12, ["#ffd23f", "#fff2b0"]); launchFirework(12, ["#ffd23f", "#ffb020"]); } else launchFirework(undefined, [color, "#ffffff"]);
+    if (wk === star && full && phase === "show") { clearTimers(); later(champ ? 1.9 : 0.9, () => { placed++; nextDraw(); }); }
+  }
+  function finish(skipped = false) {
+    clearTimers(); placed = DRAW.length; phase = "show"; susGoal = 0; focusSpot = null; star = null; renderBoard(); setLeds("GRUPOS DEFINIDOS", "#ffd23f", "#ffffff");
+    cheer = 1; stadiumSfx.roar(1.2);
+    if (!reduced) {
+      allDone = true; rainLeft = 3.2; finale = 4.5; paperShower(lowQ ? 60 : 160); stands.uniforms.uFlash.value = 1; startWave(0, FRONT);
+      if (skipped) { go("wide"); snapCam(); } else cutTo("finale");
+    }
+    onDone();
+  }
+
+  // Jogador sai do caminhão: a tampa abre, ele salta na rua, entra pelo portão e corre até o lugar.
+  const rigs = new Map();
+  const rigOf = (item) => { if (!rigs.has(item)) rigs.set(item, buildPlayer(item)); return rigs.get(item); };
   function enter(item, instant = false) {
-    const w = buildPlayer(item);
+    const w = rigOf(item);
     const spot = spotOf(item);
     const zone = PARTY ? null : zones.find((z) => z.label === item.groupLabel);
-    Object.assign(w, { item, baseY: spot.y, anchor: zone ? 2.55 + (zone.members.indexOf(item) % 2) * 0.8 : 2.55 });
-    if (instant || reduced) { w.p.position.copy(spot); w.p.rotation.y = FACE_CAM; walkers.push(Object.assign(w, { done: true, celebrate: 0 })); if (item.champion && !PARTY) addRing(w); return w; }
+    w.p.visible = true; w.p.scale.setScalar(1.35); w.lift = undefined; w.tag.style.visibility = "";
+    if (PARTY && w.trophy) w.trophy.visible = false;
+    Object.assign(w, { item, spot, zoneAt: zone ? new THREE.Vector3(zone.x, 1.2, zone.zc) : spot, baseY: spot.y, celebrate: 0, spotLeft: 0, squash: 0, anchor: zone ? 2.55 + (zone.members.indexOf(item) % 2) * 0.8 : 2.55 });
+    if (instant || reduced) { pose(w, {}); w.p.position.copy(spot); w.p.rotation.y = FACE_CAM; walkers.push(Object.assign(w, { done: true })); if (!PARTY) addRing(w); return w; }
     hatchGoal = 1; stadiumSfx.horn(false);
     if (item.champion) { seedSpotOn = w; w.spotLeft = 99; cheer = 1; }
     const start = truck.localToWorld(new THREE.Vector3(2.4, 2.0, 0));
@@ -1081,22 +1281,31 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       spot,
     ];
     w.p.position.copy(start);
-    walkers.push(Object.assign(w, { t: 0, jumpFrom: start, path, seg: 0, done: false, landed: false, ph: 0, segFrom: path[0].clone() }));
+    walkers.push(Object.assign(w, { t: 0, jumpFrom: start, path, seg: 0, done: false, landed: false, ph: 0, step: 0, speed: 0, vel: new THREE.Vector3(), segFrom: path[0].clone(), quick: !PARTY && !full }));
     cheer = Math.max(cheer, 0.6);
     return w;
   }
-  function clearWalkers() { walkers.forEach((w) => { scene.remove(w.p); w.tag.remove(); if (w.ring) scene.remove(w.ring); }); walkers = []; seedSpotOn = null; }
-  // anel dourado no gramado marcando o lugar do atual campeão
+  function clearWalkers() { walkers.forEach((w) => { w.p.visible = false; w.tag.style.visibility = "hidden"; if (w.ring) { scene.remove(w.ring); w.ring = null; } }); walkers = []; seedSpotOn = null; }
+  // anel no gramado com a cor do grupo (o do atual campeão é dourado e pulsa)
   const ringGeo = new THREE.RingGeometry(0.9, 1.15, 16); ringGeo.rotateX(-Math.PI / 2);
   const ringMat = glowMat("#ffd23f", 1.6);
-  function addRing(w) { w.ring = new THREE.Mesh(ringGeo, ringMat); w.ring.position.set(w.p.position.x, 0.21, w.p.position.z); scene.add(w.ring); }
+  const groupRings = new Map();
+  function addRing(w) {
+    const g = w.item.groupLabel;
+    if (!w.item.champion && !groupRings.has(g)) groupRings.set(g, glowMat(colorOf(g), 0.85));
+    w.ring = new THREE.Mesh(ringGeo, w.item.champion ? ringMat : groupRings.get(g)); w.ring.layers.set(FX_LAYER);
+    w.ring.position.set(w.p.position.x, 0.23, w.p.position.z); scene.add(w.ring);
+  }
   // holofote dourado que segue o atual campeão
   const seedSpot = new THREE.SpotLight("#ffc94a", 0, 0, 0.13, 0.5, 0); scene.add(seedSpot, seedSpot.target);
   let seedSpotOn = null;
 
   function reset() {
     clearTimers(); clearWalkers();
-    placed = 0; phase = "name"; tick = 0; hatchGoal = 0; rainLeft = 0; finale = 0;
+    placed = 0; phase = "name"; letter = "?"; full = true; star = null; hatchGoal = 0; rainLeft = 0; finale = 0;
+    sus = susGoal = burst = gatePyro = shake = truckKick = 0; allDone = false; focusSpot = null; directing = false; warp = 1; warpT = 0;
+    for (const z of zones) z.hold = z.k = 0;
+    if (!PARTY) setLeds();
     partyOn = false; drum = 0; pStage = -1;
     startIntro();
   }
@@ -1122,6 +1331,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   }
   function applyFinalCam() {
     if (!finalCam) return;
+    camera.fov = 32;
     camera.position.copy(finalCam.pos); camera.lookAt(finalCam.target);
     camera.setViewOffset(innerWidth, innerHeight, finalCam.offX, finalCam.offY, innerWidth, innerHeight);
     camera.updateProjectionMatrix();
@@ -1131,7 +1341,9 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     truck.position.copy(truckPark); wheels.forEach((w) => (w.rotation.z = 0));
     applyFinalCam();
     onIntro(false);
-    if (PARTY) runParty(); else runPhase();
+    if (PARTY) { runParty(); return; }
+    shot = "wide"; shotT = 0; directing = true; snapCam();
+    nextDraw();
   }
   function updateIntro(dt) {
     if (!intro.waiting) intro.t += dt;
@@ -1174,9 +1386,9 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       hatchGoal = 0; pStage = pStages.indexOf("party") - 1; nextStage();
       return;
     }
-    for (const w of walkers) if (!w.done) { w.p.position.copy(spotOf(w.item)); w.p.rotation.y = FACE_CAM; w.done = true; w.celebrate = 0; pose(w, {}); if (w.item.champion) addRing(w); }
-    for (let i = walkers.length; i < DRAW.length; i++) enter(DRAW[i], true);
-    placed = DRAW.length; hatchGoal = 0; renderBoard(); finish();
+    for (const w of walkers) if (!w.done) { w.p.position.copy(spotOf(w.item)); w.p.rotation.y = FACE_CAM; w.p.scale.setScalar(1.35); w.done = true; w.celebrate = 0; pose(w, {}); if (!w.ring) addRing(w); }
+    for (const item of DRAW) if (!walkers.some((w) => w.item === item)) enter(item, true);
+    hatchGoal = 0; warp = 1; warpT = 0; sus = 0; directing = true; finish(true);
   }
 
 
@@ -1190,7 +1402,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       const { x, h, side } = PODIUM[place];
       box(2.3, h, 2.2, side, x, 0.15 + h / 2, PODIUM_Z);
       box(2.36, 0.08, 2.26, "#f4f2ea", x, 0.15 + h, PODIUM_Z);
-      const num = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshStandardMaterial({ map: pixTex(7, 9, (g) => pixText(g, String(place), 1, 1, 1, "#ffffff")), transparent: true, alphaTest: 0.5, roughness: 1 }));
+      const num = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshLambertMaterial({ map: pixTex(7, 9, (g) => pixText(g, String(place), 1, 1, 1, "#ffffff")), transparent: true, alphaTest: 0.5 }));
       num.position.set(x, 0.15 + h * 0.5, PODIUM_Z + 1.111); scene.add(num);
     }
     // tapete vermelho do portão até o pódio
@@ -1203,7 +1415,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       g.fillStyle = "#0f6b34"; g.fillRect(0, 0, w, h); g.fillStyle = "#e6b53a"; g.fillRect(0, 0, w, 1); g.fillRect(0, h - 1, w, 1);
       pixText(g, "CAMPEAO", 54, 3, 2, "#ffd23f", "center"); pixText(g, "COPINHA DOS LIXOS", 54, 18, 1, "#ffffff", "center");
     });
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.4), new THREE.MeshLambertMaterial({ map: tex }));
     wall.position.set(0, 3.1, PODIUM_Z - 2.4); wall.castShadow = wall.receiveShadow = true; scene.add(wall);
     box(9.2, 3.6, 0.15, "#15181c", 0, 3.1, PODIUM_Z - 2.5);
     for (const sx of [-4.4, 4.4]) box(0.16, 4.9, 0.16, "#2c2f38", sx, 2.45, PODIUM_Z - 2.55);
@@ -1229,14 +1441,14 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     onStage(st);
     if (st === "third" || st === "vice") {
       enter(byPlace(st === "third" ? 3 : 2));
-      timers.push(setTimeout(nextStage, reduced ? 700 : 3600));
+      later(reduced ? 0.7 : 3.6, nextStage);
     } else if (st === "drumroll") {
       drum = 1; cheer = 0;
-      timers.push(setTimeout(nextStage, reduced ? 700 : 2100));
+      later(reduced ? 0.7 : 2.1, nextStage);
     } else if (st === "champion") {
       drum = 0; seedSpotOn = null; cheer = 1;
       enter(byPlace(1));
-      timers.push(setTimeout(nextStage, reduced ? 700 : 7000)); // normalmente a chegada ao pódio já chama a festa
+      later(reduced ? 0.7 : 7, nextStage); // normalmente a chegada ao pódio já chama a festa
     } else celebrate();
   }
   function celebrate() {
@@ -1271,7 +1483,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
 
   // ================= Render em pixel art: contornos + paleta com pontilhado =================
   const composer = new EffectComposer(renderer);
-  const pixelPass = new RenderPixelatedPass(2, scene, camera, { normalEdgeStrength: 0.45, depthEdgeStrength: 0.85 });
+  const pixelPass = new LeanPixelPass(2, scene, camera, { normalEdgeStrength: 0.45, depthEdgeStrength: 0.85 });
   composer.addPass(pixelPass);
   const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.25, 0.86); // brilho dos refletores, sinalizadores e fogos
   composer.addPass(bloomPass);
@@ -1296,15 +1508,17 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
   composer.addPass(palettePass);
 
   // Enquadramento fixo: aproxima ao máximo sem cortar o que importa, entre o placar e os botões.
-  const tv = new THREE.Vector3();
   function frame() {
     const w = innerWidth, h = innerHeight, portrait = w < h;
     const pr = Math.min(devicePixelRatio || 1, 2);
     // tamanho do "pixel" do pixel art em pixels do aparelho: celular retina = 2 (1 ponto), desktop retina = 3, tela comum = 2
-    const px = pr >= 2 ? (portrait ? 2 : 3) : 2;
+    const px = (pr >= 2 ? (portrait ? 2 : 3) : 2) + LEVELS[level].coarse;
     renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
     composer.setPixelRatio(pr); composer.setSize(w, h);
     pixelPass.setPixelSize(px); palettePass.uniforms.pixel.value = px;
+    // o céu cobre a tela sem esticar a lua, em pé ou deitado
+    const sky = scene.background, wide = w / h / 1.6;
+    sky.repeat.set(Math.min(1, wide), Math.min(1, 1 / wide)); sky.offset.set(0, 1 - sky.repeat.y);
     placeTruck(portrait);
     placePress(portrait);
     const pts = [];
@@ -1329,7 +1543,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     const availW = w - side * 2, availH = Math.max(100, h - top - bottom);
     const center = new THREE.Vector3();
     pts.forEach((p) => center.add(tv.set(...p))); center.divideScalar(pts.length);
-    camera.aspect = w / h; camera.clearViewOffset(); camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.fov = 32; camera.clearViewOffset(); camera.updateProjectionMatrix();
     const bounds = (dist) => {
       camera.position.copy(center).addScaledVector(VIEW_DIR, dist);
       camera.lookAt(center); camera.updateMatrixWorld();
@@ -1345,8 +1559,9 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     const b = bounds(hi);
     scene.fog.near = hi + 30; scene.fog.far = hi + 120;
     const targetY = 1 - (2 * (top + availH / 2)) / h;
+    view.portrait = portrait; view.offY = h / 2 - (top + availH / 2); // o assunto fica no meio da área livre
     finalCam = { pos: camera.position.clone(), target: center.clone(), offX: (((b.x0 + b.x1) / 2) * w) / 2, offY: -((((b.y0 + b.y1) / 2 - targetY) * h) / 2) };
-    if (intro.active) { truck.position.x = truckPark.x; } else applyFinalCam();
+    if (intro.active) { truck.position.x = truckPark.x; } else if (!directing) applyFinalCam();
   }
   addEventListener("resize", frame);
   const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => frame());
@@ -1374,7 +1589,10 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       }
       if (wk.celebrate > 0) {
         wk.celebrate -= dt;
-        const air = cheerPose(wk, 1 - wk.celebrate / 1.1, t);
+        const k = 1 - Math.max(0, wk.celebrate) / 1.1, style = PARTY || wk.trophy ? 0 : Math.floor(wk.seed) % 3;
+        const air = cheerPose(wk, k, t);
+        if (style === 1) wk.p.rotation.y = FACE_CAM + (1 - Math.min(1, k * 2)) ** 2 * Math.PI * 2; // pulo com giro
+        if (style === 2 && k > 0.5) pose(wk, { thigh: [-0.25, 0.25], shX: [0.25, 0.25], shZ: [-0.75, 0.75], lean: -0.12, headX: -0.25 }); // braços abertos
         holdTrophy(wk, t, Math.max(0, Math.sin(t * 10)));
         wk.p.position.y = wk.baseY + air * 0.55;
         if (wk.celebrate <= 0) pose(wk, {});
@@ -1392,63 +1610,107 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
       wk.p.position.y = wk.baseY + hop;
       return;
     }
-    const isChamp = wk.item.champion;
-    if (isChamp && wk.t < 0.6) dt *= 0.38;                     // câmera lenta no pulo do atual campeão
+    const isChamp = wk.item.champion, CROUCH = 0.2, JUMP = 0.62;
+    if (PARTY && isChamp && wk.t < CROUCH + JUMP) dt *= 0.42;  // na festa não há câmera lenta geral
     wk.t += dt;
     if (isChamp && wk.t > 0.3) glow.emit(1, () => ({ pos: wk.p.position.clone().add(new THREE.Vector3(rnd(-0.4, 0.4), rnd(0.3, 2.4), rnd(-0.4, 0.4))), vel: new THREE.Vector3(0, rnd(0.4, 1.2), 0), g: 0, drag: 1, size: rnd(0.08, 0.14), max: rnd(0.5, 0.9), color: pick(["#ffd23f", "#fff2b0", "#ffb020"]), boost: 2.6, floor: false }));
-    if (wk.t < 0.6) {
-      // pulo para fora do caminhão, encolhido e de braços para cima
-      const k = wk.t / 0.6;
+    if (wk.t < CROUCH) {
+      // agachado na boca do caminhão, pegando impulso
+      const k = wk.t / CROUCH;
+      wk.p.position.copy(wk.jumpFrom); wk.p.position.y -= 0.25 * Math.sin(k * Math.PI); wk.p.rotation.y = truck.rotation.y + Math.PI / 2;
+      wk.p.scale.setScalar(1.35 * (0.55 + 0.45 * k));
+      pose(wk, { thigh: [-1.2, -1], knee: [1.8, 1.6], shX: [0.9, 0.9], lean: 0.5 }); holdTrophy(wk, t);
+      return;
+    }
+    if (wk.t < CROUCH + JUMP) {
+      // salto para fora: mortal para a frente (o campeão leva a taça erguida)
+      const k = (wk.t - CROUCH) / JUMP, tuck = Math.sin(k * Math.PI), spin = k * k * (3 - 2 * k);
+      wk.p.scale.setScalar(1.35);
       wk.p.position.lerpVectors(wk.jumpFrom, wk.path[0], k);
-      wk.p.position.y = wk.jumpFrom.y * (1 - k) + 0.12 * k + Math.sin(k * Math.PI) * 1.4;
+      wk.p.position.y = wk.jumpFrom.y * (1 - k) + 0.12 * k + tuck * 1.9;
       wk.p.rotation.y = truck.rotation.y + Math.PI / 2;
-      pose(wk, { thigh: [-1, -0.7], knee: [1.5, 1.2], shX: [-2.7, -2.5], shZ: [-0.3, 0.3], lean: 0.1 });
+      if (wk.trophy || wk.quick) pose(wk, { thigh: [-1, -0.7], knee: [1.5, 1.2], shX: [-2.7, -2.5], shZ: [-0.3, 0.3], lean: 0.1 });
+      else { pose(wk, { thigh: [-1.9 * tuck, -1.7 * tuck], knee: [2 * tuck, 1.9 * tuck], shX: [-1.4 * tuck, -1.4 * tuck], el: [-1.2 * tuck, -1.2 * tuck], squash: 1 + 0.1 * tuck }); wk.body.rotation.x = spin * Math.PI * 2; }
       holdTrophy(wk, t);
       return;
     }
-    if (!wk.landed) { wk.landed = true; wk.squash = 0.18; dust(wk.p.position); }
-    const target = wk.path[Math.min(wk.seg + 1, wk.path.length - 1)];
-    const pos = wk.p.position, dir = target.clone().sub(pos); dir.y = 0;
-    const speed = 7, d = dir.length();
-    if (d < speed * dt) {
-      pos.x = target.x; pos.z = target.z; wk.seg++; wk.segFrom = target.clone();
-      if (wk.seg >= wk.path.length - 1) {
-        pos.y = target.y;
-        wk.done = true; wk.celebrate = 1.1; cheer = Math.max(cheer, 0.9); confetti(pos, wk.colors); paperShower(40);
+    if (!wk.landed) {
+      wk.landed = true; wk.hold = wk.quick ? 0.04 : 0.17; dust(wk.p.position); dust(wk.p.position); stadiumSfx.thud();
+      if (!PARTY && wk === star) { shake = Math.max(shake, 0.55); shockwave(wk.p.position, "#8d8674", 1.8); if (full) go("chase"); }
+    }
+    if (wk.hold > 0) {
+      // aterrissagem: joelho dobrado e uma mão no chão
+      wk.hold -= dt; pose(wk, { thigh: [-1.5, -0.5], knee: [1.9, 1.4], shX: [-0.9, 0.8], shZ: [0, 0.5], lean: 0.75, bob: -0.36, headX: -0.5 }); holdTrophy(wk, t);
+      return;
+    }
+    const target = wk.path[Math.min(wk.seg + 1, wk.path.length - 1)], last = wk.seg + 1 >= wk.path.length - 1;
+    const pos = wk.p.position, dir = tv.copy(target).sub(pos); dir.y = 0;
+    const d = dir.length();
+    // arranca, corre mais solto no gramado e freia chegando
+    const top = PARTY ? 7.5 : wk.quick ? 11 : pos.z > FRONT - 1 ? 8.2 : 11;
+    wk.speed += (top - wk.speed) * Math.min(1, dt * 6);
+    const speed = last ? Math.min(wk.speed, 3 + d * 5) : wk.speed;
+    if (d < Math.max(last ? 0.12 : 0.7, speed * dt)) {
+      wk.seg++; wk.segFrom = pos.clone();
+      if (last) {
+        pos.copy(target);
+        wk.done = true; wk.celebrate = 1.1;
+        if (!PARTY) { arrived(wk); return; }
+        cheer = Math.max(cheer, 0.9); confetti(pos, wk.colors); paperShower(40);
         stadiumSfx.roar(isChamp ? 1 : 0.6);
-        if (PARTY) { if (isChamp && pStages[pStage] === "champion") nextStage(); return; }
-        if (isChamp) {
-          confetti(pos, ["#ffd23f", "#fff2b0", "#ffffff"]); paperShower(80); addRing(wk); wk.spotLeft = 2.2; cheer = 1;
-          launchFirework(-12, ["#ffd23f", "#fff2b0"]); launchFirework(12, ["#ffd23f", "#ffb020"]);
-        } else launchFirework();
+        if (isChamp && pStages[pStage] === "champion") nextStage();
         return;
       }
     } else {
-      pos.addScaledVector(dir.normalize(), speed * dt);
-      let diff = Math.atan2(dir.x, dir.z) - wk.p.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      dir.divideScalar(d).multiplyScalar(speed);
+      wk.vel.lerp(dir, Math.min(1, dt * (d < 1.5 ? 30 : 9))); // faz a curva em vez de virar em quina
+      pos.x += wk.vel.x * dt; pos.z += wk.vel.z * dt;
+      let diff = Math.atan2(wk.vel.x, wk.vel.z) - wk.p.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       wk.p.rotation.y += diff * Math.min(1, dt * 12);
     }
-    wk.ph += dt * 15;
+    wk.ph += dt * (5 + speed * 1.35);
     runPose(wk, wk.ph);
+    // poeira a cada passada
+    const step = Math.floor(wk.ph / Math.PI);
+    if (step !== wk.step) { wk.step = step; if (!lowQ) lit.emit(3, () => ({ pos: pos.clone().add(new THREE.Vector3(rnd(-0.2, 0.2), 0.12, rnd(-0.2, 0.2))), vel: new THREE.Vector3(-wk.vel.x * 0.12 + rnd(-0.6, 0.6), rnd(0.5, 1.4), -wk.vel.z * 0.12 + rnd(-0.6, 0.6)), g: -2.5, drag: 2, size: rnd(0.12, 0.2), grow: -0.1, max: rnd(0.35, 0.6), color: pos.z > FRONT ? pick(["#d9d2c2", "#c8c0ae"]) : pick(["#8fd07a", "#e9f3dc"]), floor: false })); }
     holdTrophy(wk, t, Math.abs(Math.sin(wk.ph)) * 0.25);
-    if (wk.squash > 0) { wk.squash = Math.max(0, wk.squash - dt * 1.2); wk.body.scale.y = 1 - wk.squash; }
     // subida do degrau: a altura acompanha o trecho, com um pulinho
     const from = wk.segFrom ?? target, segLen = Math.hypot(target.x - from.x, target.z - from.z) || 1;
     const prog = Math.min(1, Math.max(0, 1 - d / segLen));
     pos.y = from.y + (target.y - from.y) * prog + (target.y - from.y > 0.2 ? Math.sin(prog * Math.PI) * 0.6 : 0);
   }
-  let rafId = 0, disposed = false, crowdT = 0;
-  function loop() {
+  // cenário parado, veículo e pessoas: milhares de cubinhos viram poucas malhas
+  const merge = { plain: new Set(mats.values()), tinted };
+  bakeStatic(scene, zoneGroup ? [zoneGroup] : [], moving, merge);
+  for (const g of [truckBody, ...pressItems.map((it) => it.obj)]) bakeRig(g, moving, merge);
+  DRAW.forEach(rigOf);
+
+  let rafId = 0, disposed = false, crowdT = 0, lastFrame = 0, hatchV = 0;
+  function loop(now = performance.now()) {
     if (disposed) return;
-    const raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.elapsedTime;
-    if (!lowQ && ++perfN > 30) { perfT += raw; if (perfN > 90) { if (perfT / 60 > 0.045) degrade(); perfN = 0; perfT = 0; } }
+    rafId = requestAnimationFrame(loop);
+    // tela de 120 Hz ou mais: 60 a 75 quadros por segundo bastam
+    if (now - lastFrame < 11) return;
+    lastFrame = now;
+    const raw = clock.getDelta();
+    watchPerf(raw); frameN++;
+    const real = Math.min(raw, 0.12);
+    warpT -= real; warp += ((warpT > 0 ? warpK : 1) - warp) * Math.min(1, real * 11);
+    const dt = real * warp; T += dt;
+    const t = T;
+    runTasks();
     for (const wk of walkers) updateWalker(wk, dt, t);
-    if (phase !== "show" && walkers.every((w) => w.done || w.t > 0.9)) hatchGoal = 0;
-    hatchOpen += (hatchGoal - hatchOpen) * Math.min(1, dt * 8);
+    if (walkers.every((w) => w.done || w.t > 1.15)) hatchGoal = 0;
+    // tampa com mola: abre com tranco; no suspense ela só treme
+    const rattle = sus > 0.05 && !hatchGoal ? sus * (0.05 + 0.05 * Math.max(0, Math.sin(t * 23) * Math.sin(t * 7))) : 0;
+    hatchV += ((hatchGoal + rattle - hatchOpen) * 170 - hatchV * 13) * Math.min(dt, 0.04);
+    hatchOpen = Math.max(0, hatchOpen + hatchV * Math.min(dt, 0.04));
     hatch.rotation.z = hatchOpen * 1.25;
-    // caminhão ligado: treme de leve, solta fumaça e o giroflex pisca
-    truckBody.position.y = Math.round(Math.sin(t * 38) * 1.5) * 0.02;
-    beaconMat.emissive.set(Math.floor(t * 3) % 2 ? "#ff9a00" : "#000000");
+    // caminhão ligado: treme (mais no suspense), solta fumaça e o giroflex pisca
+    truckKick = Math.max(0, truckKick - dt * 2.4);
+    truckBody.position.set(Math.sin(t * 61) * 0.035 * sus - Math.sin(truckKick * Math.PI) * 0.16, Math.round(Math.sin(t * 38) * 1.5) * 0.02 * (1 + sus), 0);
+    truckBody.rotation.z = Math.sin(t * 47) * 0.006 * sus + Math.sin(truckKick * Math.PI * 2) * 0.03;
+    beaconMat.emissive.set(Math.floor(t * (3 + sus * 6)) % 2 ? "#ff9a00" : "#000000");
     if ((puffT -= dt) <= 0) { puffT = 0.22; puff(truck.localToWorld(EXHAUST.clone())); }
     cornerFlags.forEach((f, i) => (f.rotation.y = Math.sin(t * 3 + i) * 0.35));
     if (rainLeft > 0) {
@@ -1460,7 +1722,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     updateFlares(dt, t);
     flags.forEach((f) => { f.pivot.rotation.y = f.base + Math.sin(t * 4 + f.ph) * 0.7; f.pivot.rotation.z = Math.sin(t * 2.3 + f.ph) * 0.25; });
     updateBigFlag(t);
-    updateCloths(t);
+    if (frameN % 2) updateCloths(t);
     if (!reduced) {
       if ((fwTimer -= dt * (partyOn ? 3 : 1)) <= 0) { fwTimer = rnd(2.2, 4); launchFirework(undefined, partyOn && Math.random() < 0.5 ? ["#ffd23f", "#fff2b0"] : undefined); }
       if (finale > 0) { finale -= dt; if (Math.random() < dt * 4) launchFirework(); }
@@ -1468,25 +1730,31 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     if (intro.active) updateIntro(dt);
     truckLight.position.set(truck.position.x, 4.5, truck.position.z + 4.5);
     updateRockets(dt);
+    updateShow(dt, t);
     updateParts(dt);
     cheer = Math.max(0, cheer - dt * 0.35);
     if (PARTY) updateParty(dt, t);
-    if (started && (crowdT -= dt) <= 0) { crowdT = 0.12; stadiumSfx.crowdLevel(drum ? 0.05 : cheer); }
-    updateCrowd(t);
+    if (started && (crowdT -= dt) <= 0) { crowdT = 0.12; stadiumSfx.crowdLevel(drum ? 0.05 : cheer * (1 - 0.8 * sus)); }
+    updateCrowd(t, dt);
     if (seedSpotOn) {
       const q = seedSpotOn.p.position;
       seedSpot.position.set(q.x + 3, 16, q.z + 4); seedSpot.target.position.set(q.x, 0, q.z);
       seedSpot.intensity += (1.8 - seedSpot.intensity) * Math.min(1, dt * 6);
     } else seedSpot.intensity += (0 - seedSpot.intensity) * Math.min(1, dt * 4);
     ringMat.color.setRGB(1.6, 1.3, 0.4).multiplyScalar(0.8 + Math.sin(t * 4) * 0.2);
+    if (directing && finalCam) updateDirector(real, t);
+    const every = LEVELS[level].shadowEvery;
+    if (every ? frameN % every === 0 : frameN < 2) renderer.shadowMap.needsUpdate = true;
     composer.render();
     // etiquetas com o nome acompanham a cabeça de cada jogador
     const w = innerWidth, h = innerHeight;
     for (const wk of walkers) {
       hv.set(0, wk.done ? wk.anchor : 2.55, 0); wk.p.localToWorld(hv); hv.project(camera);
-      wk.tag.style.transform = `translate(${Math.round(((hv.x + 1) / 2) * w)}px, ${Math.round(((1 - hv.y) / 2) * h)}px) translate(-50%, -100%)`;
+      // atrás da câmera ou fora do quadro: some
+      const on = (wk === star || !directing || !CLOSE.has(shot)) && hv.z < 1 && Math.abs(hv.x) < 1.05 && Math.abs(hv.y) < 1.05 && !(wk.t < 0.2 && !wk.done);
+      if (on !== wk.tagOn) { wk.tagOn = on; wk.tag.style.opacity = on ? "1" : "0"; }
+      if (on) wk.tag.style.transform = `translate3d(${Math.round(((hv.x + 1) / 2) * w)}px, ${Math.round(((1 - hv.y) / 2) * h)}px, 0) translate(-50%, -100%)`;
     }
-    rafId = requestAnimationFrame(loop);
   }
 
   frame(); reset(); rafId = requestAnimationFrame(loop);
@@ -1498,7 +1766,7 @@ export function createDrawScene({ container, tagsLayer, items, reducedMotion, in
     clearTimers();
     removeEventListener("resize", frame);
     resizeObserver?.disconnect();
-    walkers.forEach((w) => w.tag.remove());
+    for (const w of rigs.values()) w.tag.remove();
     scene.traverse((o) => {
       o.geometry?.dispose();
       for (const m of [].concat(o.material ?? [])) { m.map?.dispose(); m.dispose(); }

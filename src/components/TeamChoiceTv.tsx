@@ -18,7 +18,7 @@ import { ChoiceSteps } from "./TeamChoiceSteps";
 import type { ChoicePlayer } from "./TeamChoiceAdmin";
 import { TeamDrawReveal } from "./TeamDrawReveal";
 import { useWakeLock } from "./drawHooks";
-import { TvGroupDraw } from "./GroupDraw";
+import { TvGroupDraw, usePreloadGroupDraw } from "./GroupDraw";
 import type { GroupDrawItem } from "@/lib/services";
 
 /** De quanto em quanto tempo a TV busca as novidades lançadas no celular. */
@@ -81,6 +81,7 @@ export function TeamChoiceTv({
   const [fullscreen, setFullscreen] = useState(false);
   const [muted, setMutedState] = useState(false);
   useWakeLock();
+  usePreloadGroupDraw(withGroups);
 
   useEffect(() => {
     const tick = setInterval(() => {
