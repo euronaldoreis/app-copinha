@@ -5,6 +5,7 @@ import { ChanceBar } from "@/components/ChanceBar";
 import { LeftStamp } from "@/components/LeftStamp";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
+import { TvMatchIntro, type IntroMatch, type IntroSide } from "@/components/TvMatchIntro";
 import { TvShell } from "@/components/TvShell";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
@@ -13,7 +14,9 @@ import type { Match } from "@/db/schema";
 import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { sourceLabel } from "@/lib/labels";
+import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
+import { computeRanking, computeRivalry } from "@/lib/stats";
 import {
   groupStageComplete,
   hasScore,
@@ -208,6 +211,36 @@ export default async function EditionTvPage(
   const vice = entries.find((e) => e.result === "vice");
   const finished = edition.status === "encerrada" || champion != null;
 
+  // Abertura de confronto, antes de cada jogo do mata-mata.
+  let intro: IntroMatch | null = null;
+  if (now && !finished && current.match.stage !== "grupo") {
+    const titles = new Map(computeRanking(data).map((r) => [r.player.id, r.titles]));
+    const side = (e: EntryView): IntroSide => ({
+      name: e.player.name,
+      photoUrl: e.player.photoUrl,
+      avatar: e.player.avatar,
+      team: useTeams ? (e.team?.name ?? null) : null,
+      titles: titles.get(e.playerId) ?? 0,
+    });
+    const rivalry = computeRivalry(data, now.home.playerId, now.away.playerId);
+    const final = current.label === "Final";
+    intro = {
+      key: `${current.match.id}:${now.home.id}:${now.away.id}`,
+      phase: introPhase(current.label),
+      detail: `Jogo ${two(current.number)} · ${edition.name}`,
+      final,
+      home: side(now.home),
+      away: side(now.away),
+      record: {
+        played: rivalry.record.played,
+        home: rivalry.record.wins,
+        draws: rivalry.record.draws,
+        away: rivalry.record.losses,
+      },
+      fact: introFact(rivalry, now.home.player.name, now.away.player.name, final),
+    };
+  }
+
   // Lado direito: a classificação até acabar a fase de grupos; depois, o mata-mata.
   const groupMatches = matches.filter((m) => m.stage === "grupo");
   const knockout = seq.filter((s) => s.match.stage !== "grupo");
@@ -307,6 +340,7 @@ export default async function EditionTvPage(
       remote={{ view: edition.tvView, seq: edition.tvSeq }}
     >
       <TvResultFlash result={flash} />
+      <TvMatchIntro match={intro} resultId={flash?.id ?? null} />
       {edition.status === "inscricoes" ? (
         <p className="choice-tv-event is-idle">
           A tabela aparece aqui assim que a edição começar.

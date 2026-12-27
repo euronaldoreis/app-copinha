@@ -21,7 +21,7 @@ export interface FlashResult {
 }
 
 /** Quanto tempo a vinheta fica na tela (ms); bate com a animação do CSS. */
-const SHOW_MS = 4200;
+export const FLASH_MS = 4200;
 
 /**
  * Vinheta de "fim de jogo" da TV: quando um placar novo chega com a TV
@@ -45,7 +45,7 @@ export function TvResultFlash({ result }: { result: FlashResult | null }) {
     stadiumSfx.whistle();
     timers.current = [
       window.setTimeout(() => stadiumSfx.roar(0.8), 900),
-      window.setTimeout(() => setShown(null), SHOW_MS),
+      window.setTimeout(() => setShown(null), FLASH_MS),
     ];
   }, [result]);
 
