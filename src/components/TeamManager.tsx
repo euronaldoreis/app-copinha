@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { deleteTeamAction, renameTeamAction } from "@/app/actions";
+import { flagPath } from "@/lib/countries";
 import { BadgeEditor } from "./BadgeEditor";
 import { ActionForm, SubmitButton } from "./forms";
 import { CheckIcon, PencilIcon, TrashIcon } from "./icons";
@@ -56,6 +57,7 @@ export function TeamManager({ teams, hasKey }: { teams: ManagedTeam[]; hasKey: b
 function TeamRow({ team, hasKey }: { team: ManagedTeam; hasKey: boolean }) {
   const [editing, setEditing] = useState(false);
   const [badge, setBadge] = useState(false);
+  const flag = flagPath(team.name);
   const detail = [
     team.uses
       ? `usado ${team.uses === 1 ? "1 vez" : `${team.uses} vezes`}`
@@ -75,11 +77,11 @@ function TeamRow({ team, hasKey }: { team: ManagedTeam; hasKey: boolean }) {
           className="team-badge-button"
           aria-expanded={badge}
           aria-label={`Escudo de ${team.name}`}
-          title={team.badgeUrl ? "Trocar escudo" : "Buscar escudo"}
+          title={team.badgeUrl || flag ? "Trocar escudo" : "Buscar escudo"}
           onClick={() => setBadge((v) => !v)}
         >
           <TeamShield team={team.name} size={34} badgeUrl={team.badgeSrc} />
-          {!team.badgeUrl && <span className="team-badge-plus" aria-hidden="true">+</span>}
+          {!team.badgeUrl && !flag && <span className="team-badge-plus" aria-hidden="true">+</span>}
         </button>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-black">{team.name}</span>
