@@ -78,7 +78,7 @@ export function TeamChoiceAdmin({
   editionId: number;
   /** Edição que define a ordem da vez (null = sem anterior encerrada). */
   previousName: string | null;
-  /** Edição com grupos: o sorteio dos times já sorteia os grupos também. */
+  /** Edição com grupos: depois dos times, há o botão de sortear os grupos. */
   withGroups: boolean;
   /** A tabela já foi gerada: só dá para ver, não mudar. */
   locked: boolean;
@@ -159,20 +159,8 @@ export function TeamChoiceAdmin({
     if (ok) act(() => resetTeamChoicesAction(editionId));
   };
 
-  const drawAll = async () => {
-    if (
-      withGroups &&
-      !(await ask({
-        title: "Sortear times e grupos",
-        message:
-          "Sortear os times e, em seguida, os grupos? A tabela de jogos é gerada junto, e a TV mostra tudo, um por um.",
-        confirmLabel: "Sortear",
-      }))
-    )
-      return;
-    act(() => drawChoiceTeamsAction(editionId));
-  };
-  // Se os grupos não saíram junto (ex.: grupos montados pela metade), sorteia depois.
+  const drawAll = () => act(() => drawChoiceTeamsAction(editionId));
+  // Os grupos só saem quando o admin toca neste botão, depois dos times.
   const drawGroups = () => act(() => drawChoiceGroupsAction(editionId));
 
   const resetDraw = async () => {
@@ -368,9 +356,8 @@ export function TeamChoiceAdmin({
           {state.phase === "sorteio" ? (
             <>
               <p className="text-body text-muted">
-                {withGroups
-                  ? "Um toque sorteia os times e depois os grupos. A TV revela tudo, sozinha."
-                  : "Um toque sorteia todos. A TV revela um por um, sozinha."}
+                Um toque sorteia todos os times. A TV revela um por um, sozinha.
+                {withGroups && " Os grupos são sorteados depois, em outro botão."}
               </p>
               <button
                 type="button"
@@ -379,7 +366,7 @@ export function TeamChoiceAdmin({
                 disabled={pending}
               >
                 <ShuffleIcon width={20} height={20} />
-                {pending ? "Sorteando..." : withGroups ? "Sortear times e grupos" : "Sortear times"}
+                {pending ? "Sorteando..." : "Sortear times"}
               </button>
             </>
           ) : (
@@ -387,7 +374,11 @@ export function TeamChoiceAdmin({
               <p className="text-body text-muted">
                 {withGroups && locked
                   ? "Times e grupos sorteados, e a tabela de jogos já está pronta. A TV está revelando tudo; aqui fica escondido para não estragar a surpresa."
-                  : "Os times já foram sorteados, e a TV está revelando um por um. Aqui eles ficam escondidos para não estragar a surpresa. Depois, na edição, é só gerar a tabela."}
+                  : `Os times já foram sorteados, e a TV está revelando um por um. Aqui eles ficam escondidos para não estragar a surpresa. ${
+                      withGroups
+                        ? "Quando a TV mostrar o último time, sorteie os grupos: a tabela de jogos é gerada junto."
+                        : "Depois, na edição, é só gerar a tabela."
+                    }`}
               </p>
               {withGroups && !locked && (
                 <button type="button" className="btn btn-primary" onClick={drawGroups} disabled={pending}>

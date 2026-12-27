@@ -1782,7 +1782,7 @@ describe("escolha dos times (citar e banir)", () => {
 });
 
 describe("escolha dos times numa edição com grupos", () => {
-  it("o sorteio dos times já sorteia os grupos e gera a tabela", async () => {
+  it("o sorteio dos times não sorteia os grupos: eles saem depois, com a tabela", async () => {
     const edition = await createEdition(db, {
       ...baseEdition,
       name: "Copinha com grupos",
@@ -1801,8 +1801,19 @@ describe("escolha dos times numa edição com grupos", () => {
     for (const [i, p] of order.entries()) await banTeam(db, id, p, teams[i * 2]);
 
     await drawChoiceTeams(db, id);
+    const teamsOnly = await view(id);
+    expect(teamsOnly.edition.status).toBe("inscricoes");
+    expect(teamsOnly.entries.every((e) => e.team != null && e.groupLabel == null)).toBe(true);
+    expect(teamsOnly.matches).toHaveLength(0);
+    expect(drawReplay(await loadAll(db), id)).toBeNull();
+
+    await startEdition(db, id);
     const v = await view(id);
     expect(v.edition.status).toBe("andamento");
+    // os times continuam com quem estavam
+    expect(v.entries.map((e) => [e.id, e.team!.name]).sort()).toEqual(
+      teamsOnly.entries.map((e) => [e.id, e.team!.name]).sort(),
+    );
     expect(v.entries.every((e) => e.team != null && e.groupLabel != null)).toBe(true);
     expect(new Set(v.entries.map((e) => e.team!.name))).toEqual(new Set(["Tabajara", "Olaria", "Gibraltar", "San Marino"]));
     expect(v.matches.length).toBeGreaterThan(0);

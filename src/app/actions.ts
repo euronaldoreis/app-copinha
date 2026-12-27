@@ -290,7 +290,7 @@ export async function drawChoiceTeamsAction(editionId: number) {
   return run(() => svc.drawChoiceTeams(getDb(), editionId));
 }
 
-/** Sorteia os grupos depois do sorteio dos times (quando não saiu junto). */
+/** Sorteia os grupos (e gera a tabela) depois do sorteio dos times. */
 export async function drawChoiceGroupsAction(editionId: number) {
   return run(() => svc.startEdition(getDb(), editionId));
 }
