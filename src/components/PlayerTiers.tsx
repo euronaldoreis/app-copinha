@@ -17,6 +17,11 @@ export function PlayerTiersProvider({
   return <TiersContext.Provider value={tiers}>{children}</TiersContext.Provider>;
 }
 
+/** Categoria do jogador pelo nome ("participou" para quem ainda não tem). */
+export function usePlayerTier(name: string) {
+  return useContext(TiersContext)[badgeKey(name)] ?? "participou";
+}
+
 /**
  * Moldura do retrato na cor da categoria do jogador (a mesma das cartas). Sem
  * `tier`, usa a categoria do jogador pelo nome; quem ainda não tem categoria
@@ -33,8 +38,8 @@ export function TierRing({
   size: number;
   children: ReactNode;
 }) {
-  const tiers = useContext(TiersContext);
-  const t = tier ?? tiers[badgeKey(name)] ?? "participou";
+  const own = usePlayerTier(name);
+  const t = tier ?? own;
   // A borda colorida acompanha o tamanho do retrato.
   const ring = Math.max(2, Math.round(size * 0.05));
   return (
