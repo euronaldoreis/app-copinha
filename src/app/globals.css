@@ -5672,8 +5672,15 @@ label:has(> input[type="date"]) {
 
   .choice-tv-news {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
+    gap: 0.6em 1.2em;
     min-height: 3.2em;
+  }
+  .choice-tv-draw {
+    padding: 0.55em 1.3em;
+    font-size: 1.35em;
   }
   .choice-tv-event {
     display: inline-flex;

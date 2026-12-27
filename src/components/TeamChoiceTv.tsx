@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+  type CSSProperties,
+} from "react";
+import { drawChoiceGroupsAction } from "@/app/actions";
 import { isMuted, setMuted, unlockAudio } from "@/lib/sfx";
 import {
   PICKS_PER_PLAYER,
@@ -12,7 +19,7 @@ import {
 } from "@/lib/teamChoice";
 import { Arcade } from "./Arcade";
 import { Avatar } from "./Avatar";
-import { ExpandIcon } from "./icons";
+import { ExpandIcon, ShuffleIcon } from "./icons";
 import { TeamShield } from "./TeamShield";
 import { ChoiceSteps } from "./TeamChoiceSteps";
 import type { ChoicePlayer } from "./TeamChoiceAdmin";
@@ -25,8 +32,10 @@ import type { GroupDrawItem } from "@/lib/services";
 const REFRESH_MS = 1500;
 /** Pausa entre a revelação de um sorteio e a do próximo. */
 const REST_MS = 1400;
-/** Depois do último time revelado, quanto esperar até o sorteio dos grupos. */
-const GROUPS_PAUSE_MS = 3500;
+/** Pausa entre tocar em "Sortear grupos" e a animação dos grupos entrar. */
+const GROUPS_PAUSE_MS = 1200;
+/** No sorteio refeito, quanto o último time fica na tela antes de voltar aos grupos. */
+const BOARD_PAUSE_MS = 3500;
 
 /** Colunas da grade, para caber todo mundo numa tela de TV (até 2 fileiras). */
 const columns = (n: number) =>
@@ -58,7 +67,9 @@ function SoundIcon({ off }: { off: boolean }) {
 /**
  * Escolha e sorteio dos times projetados na TV: só mostra. O administrador
  * lança tudo pelo celular e esta tela se atualiza sozinha a cada segundo e
- * meio. Cada time sorteado é revelado com animação, um por vez.
+ * meio. Cada time sorteado é revelado com animação, um por vez. Os grupos não
+ * entram sozinhos: alguém toca em "Sortear grupos", no celular ou aqui mesmo,
+ * se a TV estiver com a sessão do admin.
  */
 export function TeamChoiceTv({
   editionId,
@@ -67,6 +78,7 @@ export function TeamChoiceTv({
   choices,
   withGroups,
   groups,
+  canDraw,
 }: {
   editionId: number;
   editionName: string;
@@ -76,6 +88,8 @@ export function TeamChoiceTv({
   withGroups: boolean;
   /** Grupos sorteados, na ordem do sorteio (null enquanto não saíram). */
   groups: GroupDrawItem[] | null;
+  /** Admin na TV, com os grupos ainda por sortear. */
+  canDraw: boolean;
 }) {
   const router = useRouter();
   const [fullscreen, setFullscreen] = useState(false);
@@ -132,7 +146,7 @@ export function TeamChoiceTv({
     setResting(true);
     setTimeout(() => setResting(false), REST_MS);
   };
-  // Sorteio dos grupos: espera os times serem revelados, roda no estádio e
+  // Sorteio dos grupos (tocado pelo admin): espera os times, roda no estádio e
   // termina no quadro dos grupos. Se a TV abrir com tudo pronto, vai direto
   // para o quadro, sem repetir a animação.
   const [groupStage, setGroupStage] = useState<"wait" | "play" | "show">(
@@ -149,7 +163,8 @@ export function TeamChoiceTv({
     if (runId != null && firstId != null) {
       setShown(0);
       setInRun(false);
-      if (groups != null) {
+      // só se eles já tinham aparecido aqui; senão, ainda falta a animação
+      if (groups != null && groupStage !== "wait") {
         setKeepGroups(true);
         setGroupStage("wait");
       }
@@ -190,13 +205,23 @@ export function TeamChoiceTv({
     if (groupStage !== "wait" || !allShown) return;
     const go = setTimeout(
       () => setGroupStage(keepGroups ? "show" : "play"),
-      GROUPS_PAUSE_MS,
+      keepGroups ? BOARD_PAUSE_MS : GROUPS_PAUSE_MS,
     );
     return () => clearTimeout(go);
   }, [hasGroups, groupStage, allShown, keepGroups]);
   // O quadro dos grupos só aparece quando o admin toca em "Ver grupos" no fim
   // do sorteio; até lá, a TV fica no estádio.
   const groupsShown = groupStage === "show" && groups != null;
+
+  const [drawingGroups, startDraw] = useTransition();
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const drawGroups = () => {
+    unlockAudio();
+    startDraw(async () => {
+      const result = await drawChoiceGroupsAction(editionId);
+      setGroupError(result?.error ?? null);
+    });
+  };
 
   const last = drawPhase
     ? shownDraws.at(-1)
@@ -303,11 +328,29 @@ export function TeamChoiceTv({
               Grupos definidos! Que comece a Copinha!
             </p>
           ) : allShown ? (
-            <p className="choice-tv-event">
-              {withGroups && !keepGroups
-                ? "Todos os times sorteados! Agora, os grupos…"
-                : "Todos os times sorteados!"}
-            </p>
+            <>
+              <p className="choice-tv-event">
+                {withGroups && hasGroups && !keepGroups
+                  ? "Todos os times sorteados! Agora, os grupos…"
+                  : "Todos os times sorteados!"}
+              </p>
+              {withGroups && canDraw && !hasGroups && (
+                <button
+                  type="button"
+                  className="btn btn-primary choice-tv-draw"
+                  onClick={drawGroups}
+                  disabled={drawingGroups}
+                >
+                  <ShuffleIcon width={22} height={22} />
+                  {drawingGroups ? "Sorteando..." : "Sortear grupos"}
+                </button>
+              )}
+              {groupError && !hasGroups && (
+                <p role="alert" className="choice-tv-event is-ban">
+                  {groupError}
+                </p>
+              )}
+            </>
           ) : last ? (
             <p
               key={last.id}
