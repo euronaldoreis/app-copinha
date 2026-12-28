@@ -1,9 +1,9 @@
 import { ImageResponse } from "next/og";
 import type { RecordItem, RecordPerson } from "@/components/RecordsBoard";
-import { getData } from "@/lib/data";
+import { getRecordItems } from "@/lib/data";
+import { RECORD_KINDS } from "@/lib/labels";
+import { clockText } from "@/lib/live";
 import { Face, NIGHT, OG_SIZE, OUTLINE, ROYAL, ogBrasao, ogFont, photoOf } from "@/lib/og";
-import { recordItems } from "@/lib/recordItems";
-import { computeRecords } from "@/lib/stats";
 
 // Prévia do link de um recorde (WhatsApp, Telegram...): o próprio cartão do
 // recorde ou do vexame, no estilo do mural.
@@ -16,15 +16,44 @@ export const dynamic = "force-dynamic";
 const font = ogFont;
 const brasao = ogBrasao;
 
-const Num = ({ children, fontSize }: { children: React.ReactNode; fontSize: number }) => (
-  <div style={{ display: "flex", fontSize, lineHeight: 1, color: "#ffffff", textShadow: `${OUTLINE(5)}, 0 8px 0 ${NIGHT}` }}>
+const Num = ({ children, fontSize, color = "#ffffff" }: { children: React.ReactNode; fontSize: number; color?: string }) => (
+  <div style={{ display: "flex", fontSize, lineHeight: 1, color, textShadow: `${OUTLINE(5)}, 0 8px 0 ${NIGHT}` }}>
     {children}
   </div>
 );
 
+/** Cores do cartão, as mesmas do mural. */
+const LOOKS = {
+  lenda: {
+    ink: "#3d2200",
+    title: "#3d2200",
+    number: "#ffffff",
+    border: "#ffe9a3",
+    background: "linear-gradient(160deg, #f9c23c 0%, #e49a12 55%, #b56a06 100%)",
+    tag: { background: "#fff2c4", color: "#b56a06" },
+  },
+  tempo: {
+    ink: "#bcd0ff",
+    title: "#ffffff",
+    number: "#ffc83d",
+    border: "#ffc83d",
+    background: "linear-gradient(160deg, #21367f 0%, #0f1f5c 60%, #081240 100%)",
+    tag: { background: "#081240", color: "#ffc83d" },
+  },
+  vexame: {
+    ink: "#ffd9d2",
+    title: "#ffffff",
+    number: "#ffffff",
+    border: "#ff9d8f",
+    background: "linear-gradient(160deg, #7a1f2f 0%, #4b1020 60%, #2c0812 100%)",
+    tag: { background: "#2c0812", color: "#7cf06a" },
+  },
+};
+
 const fmt = (n: number, decimals = 0) => n.toFixed(decimals).replace(".", ",");
 
-async function Body({ item, ink }: { item: RecordItem; ink: string }) {
+async function Body({ item }: { item: RecordItem }) {
+  const { ink, number } = LOOKS[item.kind];
   const l = item.layout;
   const vexame = item.kind === "vexame";
   if (l.type === "single") {
@@ -36,7 +65,9 @@ async function Body({ item, ink }: { item: RecordItem; ink: string }) {
           <div style={{ display: "flex", fontSize: 40, color: "#ffffff", textShadow: OUTLINE(3) }}>{l.person.name}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <Num fontSize={170}>{`${l.prefix ?? ""}${l.value}`}</Num>
+          <Num fontSize={170} color={number}>
+            {`${l.prefix ?? ""}${l.clock ? clockText(l.value * 1000) : l.value}${l.suffix ?? ""}`}
+          </Num>
           <div style={{ display: "flex", fontSize: 40, color: ink, textTransform: "uppercase", marginTop: 6 }}>{l.unit}</div>
         </div>
       </div>
@@ -58,7 +89,7 @@ async function Body({ item, ink }: { item: RecordItem; ink: string }) {
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 30 }}>
         {side(l.left, a)}
-        <Num fontSize={130}>{`${l.leftValue} x ${l.rightValue}`}</Num>
+        <Num fontSize={130} color={number}>{`${l.leftValue} x ${l.rightValue}`}</Num>
         {side(l.right, b, l.loserLabel)}
       </div>
     );
@@ -66,7 +97,9 @@ async function Body({ item, ink }: { item: RecordItem; ink: string }) {
   if (l.type === "stat") {
     return (
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-        <Num fontSize={180}>{fmt(l.value, l.decimals)}</Num>
+        <Num fontSize={180} color={number}>
+          {l.clock ? clockText(l.value * 1000) : fmt(l.value, l.decimals)}
+        </Num>
         <div style={{ display: "flex", fontSize: 40, color: ink, textTransform: "uppercase" }}>{l.unit}</div>
         <div style={{ display: "flex", marginTop: 6, padding: "6px 24px", borderRadius: 999, border: `4px solid ${NIGHT}`, background: "rgba(10,26,82,0.8)", color: "#ffffff", fontSize: 32 }}>
           {l.caption}
@@ -96,10 +129,9 @@ async function Body({ item, ink }: { item: RecordItem; ink: string }) {
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const item = recordItems(computeRecords(await getData())).find((r) => r.id === id);
+  const item = (await getRecordItems()).find((r) => r.id === id);
   const [fontData, brasaoSrc] = await Promise.all([font, brasao]);
-  const vexame = item?.kind === "vexame";
-  const ink = vexame ? "#ffd9d2" : "#3d2200";
+  const look = LOOKS[item?.kind ?? "lenda"];
   return new ImageResponse(
     (
       <div
@@ -122,12 +154,10 @@ export default async function Image({ params }: { params: Promise<{ id: string }
               height: 560,
               padding: "30px 44px",
               borderRadius: 40,
-              border: `6px solid ${vexame ? "#ff9d8f" : "#ffe9a3"}`,
+              border: `6px solid ${look.border}`,
               boxShadow: `0 0 0 6px ${NIGHT}, 0 14px 0 6px ${NIGHT}`,
-              background: vexame
-                ? "linear-gradient(160deg, #7a1f2f 0%, #4b1020 60%, #2c0812 100%)"
-                : "linear-gradient(160deg, #f9c23c 0%, #e49a12 55%, #b56a06 100%)",
-              color: ink,
+              background: look.background,
+              color: look.ink,
             }}
           >
             {/* Cabeçalho: tipo, título e a frase de resenha */}
@@ -138,16 +168,15 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                   padding: "6px 20px",
                   borderRadius: 14,
                   border: `4px solid ${NIGHT}`,
-                  background: vexame ? "#2c0812" : "#fff2c4",
-                  color: vexame ? "#7cf06a" : "#b56a06",
+                  ...look.tag,
                   fontSize: 30,
                   textTransform: "uppercase",
                 }}
               >
-                {vexame ? "Vexame" : "Lenda"}
+                {RECORD_KINDS[item.kind].label}
               </div>
               <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-                <div style={{ display: "flex", fontSize: 54, lineHeight: 1.05, color: vexame ? "#ffffff" : "#3d2200", textTransform: "uppercase" }}>
+                <div style={{ display: "flex", fontSize: 54, lineHeight: 1.05, color: look.title, textTransform: "uppercase" }}>
                   {item.title}
                 </div>
                 <div style={{ display: "flex", fontSize: 28, opacity: 0.9 }}>{item.tagline}</div>
@@ -156,7 +185,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             </div>
             {/* O recorde */}
             <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center" }}>
-              {await Body({ item, ink })}
+              {await Body({ item })}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 26, opacity: 0.9 }}>
               <span>{item.detail}</span>

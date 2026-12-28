@@ -2,7 +2,9 @@
 import type { Player } from "@/db/schema";
 import type { RecordItem, RecordPerson } from "@/components/RecordsBoard";
 import { plural } from "./labels";
+import { EXTRA_FIRST, clockText, periodName } from "./live";
 import type { MatchRecord, Records } from "./stats";
+import type { GoalRecord, TimeRecords } from "./timeRecords";
 
 /** Só o que o mural precisa de cada jogador (nada além disso vai ao navegador). */
 const person = (p: Player): RecordPerson => ({
@@ -394,6 +396,105 @@ export function recordItems(r: Records): RecordItem[] {
       },
       detail: span(from, to),
       share: `${player.name} ficou ${count} jogos sem vencer na Copinha dos Lixos. Seca braba.`,
+    });
+  }
+  return items;
+}
+
+const matchHref = (r: { edition: { id: number }; matchId: number }) =>
+  `/edicoes/${r.edition.id}/jogos/${r.matchId}`;
+
+/** "0:38" se foi marcado na hora; "3'" se só se sabe o minuto. */
+const goalTime = (g: GoalRecord) =>
+  g.clock != null
+    ? { value: Math.floor(g.clock / 1000), clock: true }
+    : { value: g.minute, suffix: "'" };
+const goalTimeText = (g: GoalRecord) =>
+  g.clock != null ? `com ${clockText(g.clock)} de jogo` : `no minuto ${g.minute}`;
+
+/** Cartões dos recordes de tempo, das partidas marcadas ao vivo. */
+export function timeRecordItems(r: TimeRecords): RecordItem[] {
+  const items: RecordItem[] = [];
+  if (r.fastestGoal) {
+    const g = r.fastestGoal;
+    items.push({
+      id: "gol-mais-rapido",
+      kind: "tempo",
+      title: "Piscou, levou",
+      tagline: "O gol mais rápido",
+      layout: {
+        type: "single",
+        person: person(g.player),
+        ...goalTime(g),
+        unit: "de bola rolando",
+      },
+      detail: `Contra ${g.rival.name} · ${g.edition.name}`,
+      share: `${g.player.name} fez o gol mais rápido da Copinha dos Lixos: ${goalTimeText(g)}, contra ${g.rival.name}.`,
+      href: matchHref(g),
+    });
+  }
+  if (r.latestGoal) {
+    const g = r.latestGoal;
+    items.push({
+      id: "gol-mais-tarde",
+      kind: "tempo",
+      title: "No apagar das luzes",
+      tagline: "O gol mais tarde numa partida",
+      layout: {
+        type: "single",
+        person: person(g.player),
+        ...goalTime(g),
+        unit: "de bola rolando",
+      },
+      detail: [
+        g.period >= EXTRA_FIRST ? `No ${periodName(g.period)}` : "",
+        `Contra ${g.rival.name}`,
+        g.edition.name,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      share: `${g.player.name} fez o gol mais tarde da Copinha dos Lixos: ${goalTimeText(g)}, contra ${g.rival.name}.`,
+      href: matchHref(g),
+    });
+  }
+  if (r.comeback) {
+    const { winner, loser, winnerScore, loserScore, worst, edition } = r.comeback;
+    const story = `perdia de ${worst.rival} a ${worst.own}`;
+    items.push({
+      id: "virada",
+      kind: "tempo",
+      title: "Virada histórica",
+      tagline: `${winner.name} ${story} e ganhou`,
+      layout: {
+        type: "versus",
+        left: person(winner),
+        right: person(loser),
+        leftValue: winnerScore,
+        rightValue: loserScore,
+        loserLabel: "Entregou",
+      },
+      detail: edition.name,
+      share: `Maior virada da Copinha dos Lixos: ${winner.name} ${story} e ganhou de ${loser.name} por ${winnerScore} a ${loserScore}.`,
+      href: matchHref(r.comeback),
+    });
+  }
+  if (r.longestMatch) {
+    const { home, away, homeScore, awayScore, ms, edition } = r.longestMatch;
+    items.push({
+      id: "partida-mais-longa",
+      kind: "tempo",
+      title: "Não acabava mais",
+      tagline: "A partida com mais bola rolando",
+      layout: {
+        type: "stat",
+        value: Math.floor(ms / 1000),
+        clock: true,
+        unit: "de bola rolando",
+        caption: `${home.name} ${homeScore} x ${awayScore} ${away.name}`,
+      },
+      detail: edition.name,
+      share: `A partida mais longa da Copinha dos Lixos: ${home.name} ${homeScore} x ${awayScore} ${away.name}, com ${clockText(ms)} de bola rolando.`,
+      href: matchHref(r.longestMatch),
     });
   }
   return items;

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { RECORD_KINDS } from "@/lib/labels";
+import { clockText } from "@/lib/live";
 import type { AvatarLook } from "@/lib/sprite";
 import { Avatar } from "./Avatar";
-import { RecycleIcon, TrophyIcon } from "./icons";
+import { ClockIcon, RecycleIcon, TrophyIcon } from "./icons";
 
 export interface RecordPerson {
   id: number;
@@ -16,7 +18,7 @@ export interface RecordPerson {
 /** Um recorde do mural, já pronto para mostrar (montado no servidor). */
 export interface RecordItem {
   id: string;
-  kind: "lenda" | "vexame";
+  kind: "lenda" | "tempo" | "vexame";
   title: string;
   /** Frase de resenha embaixo do título. */
   tagline: string;
@@ -28,6 +30,10 @@ export interface RecordItem {
         unit: string;
         /** Antes do número (ex.: "+" no saldo). */
         prefix?: string;
+        /** Depois do número (ex.: "'" no minuto). */
+        suffix?: string;
+        /** O número é em segundos e aparece como relógio ("0:38"). */
+        clock?: boolean;
       }
     | {
         type: "versus";
@@ -48,18 +54,22 @@ export interface RecordItem {
         value: number;
         /** Casas decimais do número (ex.: média de gols). */
         decimals?: number;
+        clock?: boolean;
         unit: string;
         caption: string;
       };
   detail: string;
   /** Texto para mandar no grupo. */
   share: string;
+  /** Página da partida do recorde, quando ela tem o minuto a minuto. */
+  href?: string;
 }
 
-type Filter = "todos" | "lenda" | "vexame";
+type Filter = "todos" | RecordItem["kind"];
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "todos", label: "Todos" },
   { id: "lenda", label: "Lendas" },
+  { id: "tempo", label: "Tempo" },
   { id: "vexame", label: "Vexames" },
 ];
 
@@ -73,11 +83,16 @@ export function CountUp({
   run,
   decimals = 0,
   prefix = "",
+  suffix = "",
+  clock = false,
 }: {
   value: number;
   run: boolean;
   decimals?: number;
   prefix?: string;
+  suffix?: string;
+  /** `value` em segundos, mostrado como relógio. */
+  clock?: boolean;
 }) {
   const [shown, setShown] = useState(0);
   const scale = 10 ** decimals;
@@ -102,10 +117,13 @@ export function CountUp({
   return (
     <span className="num">
       {n > 0 ? prefix : ""}
-      {n.toLocaleString("pt-BR", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      })}
+      {clock
+        ? clockText(n * 1000)
+        : n.toLocaleString("pt-BR", {
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals,
+          })}
+      {suffix}
     </span>
   );
 }
@@ -158,7 +176,7 @@ export function RecordsBoard({ items }: { items: RecordItem[] }) {
       <div
         role="group"
         aria-label="Filtrar recordes"
-        className="grid grid-cols-3 gap-2"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {FILTERS.map((f) => (
           <button
@@ -179,6 +197,12 @@ export function RecordsBoard({ items }: { items: RecordItem[] }) {
           <RecordCard key={item.id} item={item} index={i} />
         ))}
       </div>
+      {filter === "tempo" && shown.length === 0 && (
+        <p className="card px-6 py-8 text-body text-muted">
+          O cronômetro começa na próxima partida marcada ao vivo: gol mais
+          rápido, gol mais tarde, maior virada e partida mais longa.
+        </p>
+      )}
     </div>
   );
 }
@@ -209,7 +233,7 @@ export function RecordCard({ item, index }: { item: RecordItem; index: number })
     <article
       ref={ref}
       style={{ "--i": index } as React.CSSProperties}
-      className={`rec-card ${vexame ? "rec-vexame" : "rec-lenda"} ${
+      className={`rec-card rec-${item.kind} ${
         justRevealed ? "rec-shake" : ""
       }`}
     >
@@ -217,13 +241,15 @@ export function RecordCard({ item, index }: { item: RecordItem; index: number })
         <span className="rec-badge" aria-hidden="true">
           {vexame ? (
             <RecycleIcon width={22} height={22} />
+          ) : item.kind === "tempo" ? (
+            <ClockIcon width={22} height={22} />
           ) : (
             <TrophyIcon width={22} height={22} />
           )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-black uppercase tracking-[0.12em] opacity-80">
-            {vexame ? "Vexame" : "Lenda"}
+            {RECORD_KINDS[item.kind].label}
           </p>
           <h3 className="font-pixel text-[20px] uppercase leading-tight">
             {item.title}
@@ -236,15 +262,22 @@ export function RecordCard({ item, index }: { item: RecordItem; index: number })
         <div aria-hidden={!revealed} className={revealed ? "" : "invisible"}>
           <RecordBody item={item} run={run} />
           <p className="mt-3 text-body opacity-80">{item.detail}</p>
-          <a
-            href={shareUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            tabIndex={revealed ? 0 : -1}
-            className="rec-share mt-3"
-          >
-            {vexame ? "Zoar no grupo" : "Exaltar no grupo"}
-          </a>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a
+              href={shareUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              tabIndex={revealed ? 0 : -1}
+              className="rec-share"
+            >
+              {vexame ? "Zoar no grupo" : "Exaltar no grupo"}
+            </a>
+            {item.href && (
+              <Link href={item.href} className="rec-match">
+                Ver a partida
+              </Link>
+            )}
+          </div>
         </div>
 
         {!revealed && (
@@ -299,7 +332,13 @@ function RecordBody({ item, run }: { item: RecordItem; run: boolean }) {
         <PersonLink person={l.person} size={84} dim={item.kind === "vexame"} />
         <div className="min-w-0 flex-1 text-center">
           <p className="rec-number">
-            <CountUp value={l.value} run={run} prefix={l.prefix} />
+            <CountUp
+              value={l.value}
+              run={run}
+              prefix={l.prefix}
+              suffix={l.suffix}
+              clock={l.clock}
+            />
           </p>
           <p className="text-[13px] font-black uppercase tracking-wider opacity-85">
             {l.unit}
@@ -328,7 +367,7 @@ function RecordBody({ item, run }: { item: RecordItem; run: boolean }) {
     return (
       <div className="flex flex-col items-center gap-1 py-1 text-center">
         <p className="rec-number !text-[64px]">
-          <CountUp value={l.value} run={run} decimals={l.decimals} />
+          <CountUp value={l.value} run={run} decimals={l.decimals} clock={l.clock} />
         </p>
         <p className="text-[13px] font-black uppercase tracking-wider opacity-85">
           {l.unit}
