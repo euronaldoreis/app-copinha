@@ -491,6 +491,10 @@ export async function placeBetAction(input: bet.BetInput): Promise<ActionState> 
   return runAsPlayer((playerId) => bet.placeBet(getDb(), playerId, input));
 }
 
+export async function placeTitleBetAction(input: bet.TitleBetInput): Promise<ActionState> {
+  return runAsPlayer((playerId) => bet.placeTitleBet(getDb(), playerId, input));
+}
+
 export async function cancelBetAction(betId: number): Promise<ActionState> {
   return runAsPlayer((playerId) => bet.cancelBet(getDb(), playerId, betId));
 }

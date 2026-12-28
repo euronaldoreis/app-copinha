@@ -12,6 +12,8 @@ import { CanIcon } from "./icons";
 export interface Ticket {
   id: number;
   status: BetStatus;
+  /** Aposta no campeão. */
+  title: boolean;
   /** Em quem apostou (null = empate). */
   pick: { name: string; photoUrl: string | null; avatar: AvatarLook | null } | null;
   /** "Jogo 24 · contra Nascimento" */
@@ -124,7 +126,7 @@ function ResultDialog({ fresh, close }: { fresh: Ticket[]; close: () => void }) 
   const back = won.reduce((sum, t) => sum + payout(t.stake, t.odds), 0);
   const gone = lost.reduce((sum, t) => sum + t.stake, 0);
   const win = won.length > 0;
-  const who = (t: Ticket) => t.pick?.name ?? "empate";
+  const who = (t: Ticket) => (t.title ? `${t.pick?.name} campeão` : (t.pick?.name ?? "empate"));
   const detail = win
     ? won.length === 1
       ? `Você tinha ${plural(won[0].stake, "latinha", "latinhas")} em ${who(won[0])}, a ${formatOdds(won[0].odds)}.`
@@ -160,7 +162,9 @@ function ResultDialog({ fresh, close }: { fresh: Ticket[]; close: () => void }) 
             ))}
           </span>
         )}
-        <h2 id="bet-result-title">{win ? "Bilhete premiado" : "Foi pro lixo"}</h2>
+        <h2 id="bet-result-title">
+          {won.some((t) => t.title) ? "Cravou o campeão" : win ? "Bilhete premiado" : "Foi pro lixo"}
+        </h2>
         <p className="num bet-result-value">
           <CanIcon width={34} height={42} />
           {signed(win ? back : -gone)}

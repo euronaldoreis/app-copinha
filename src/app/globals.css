@@ -8043,10 +8043,10 @@ label:has(> input[type="date"]) {
   background: var(--color-night);
 }
 .bet-tabs button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   min-height: 44px;
   border-radius: 10px;
   font-size: 14.5px;
@@ -8058,13 +8058,23 @@ label:has(> input[type="date"]) {
   background: linear-gradient(#ffd95e, #f7a81d);
   color: #5b3600;
 }
+@media (max-width: 360px) {
+  .bet-tabs button {
+    font-size: 13px;
+  }
+}
+/* No canto, para não disputar espaço com o nome da aba. */
 .bet-tab-count {
-  min-width: 20px;
+  position: absolute;
+  top: -5px;
+  right: 1px;
+  min-width: 19px;
   padding: 0 5px;
   border-radius: 999px;
   background: #2fa63c;
-  font-size: 12.5px;
-  line-height: 20px;
+  box-shadow: 0 0 0 2px var(--color-night);
+  font-size: 12px;
+  line-height: 19px;
   text-align: center;
   color: #fff;
 }
@@ -8657,5 +8667,261 @@ label:has(> input[type="date"]) {
   }
   .bet-rain {
     display: none;
+  }
+}
+
+/* Aposta no campeão: faixa em Jogos e lista de participantes. */
+.bet-title-teaser {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  margin-top: 16px;
+  padding: 11px 10px 11px 13px;
+  border: 2px solid #f5c542;
+  border-radius: 14px;
+  background: linear-gradient(#8a5ce6, #5b34b3);
+  text-align: left;
+  cursor: pointer;
+}
+.bet-title-teaser > svg:first-child {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+.bet-title-teaser b {
+  display: block;
+  overflow: hidden;
+  font-size: 15.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+}
+.bet-title-teaser i {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: #e9e0ff;
+}
+.bet-title-teaser i > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bet-title-fav {
+  flex-shrink: 0;
+  max-width: 84px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+.bet-title-teaser .bet-title-fav b {
+  font-size: 19px;
+  line-height: 1.05;
+  color: var(--color-accent);
+}
+.bet-heading > .bet-title-deadline {
+  line-height: 1.25;
+  text-align: right;
+  white-space: normal;
+}
+.bet-title-deadline .is-hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent);
+}
+.bet-contenders {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 700px) {
+  .bet-contenders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.bet-contender {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: #12307e;
+  text-align: left;
+}
+.bet-contender:not(:disabled) {
+  cursor: pointer;
+}
+.bet-contender:not(:disabled):active {
+  transform: translateY(2px);
+}
+.bet-contender b:not(.num) {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bet-contender i {
+  display: flex;
+  min-height: 18px;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.bet-contender-odd:not(:empty) {
+  min-width: 74px;
+  padding: 8px 8px 10px;
+  border-radius: 10px;
+  background: #1f4db4;
+  box-shadow: inset 0 -3px 0 #173b8f;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+}
+.bet-contender.is-mine {
+  background: linear-gradient(#ffd95e, #f7a81d);
+  color: #5b3600;
+}
+.bet-contender.is-mine i {
+  color: #5b3600;
+}
+.bet-contender.is-mine .bet-contender-odd {
+  background: rgb(91 54 0 / 0.16);
+  box-shadow: none;
+}
+.bet-contender.is-out {
+  opacity: 0.6;
+}
+.bet-contender-out {
+  flex-shrink: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+.bet-slip-note {
+  margin: -4px 0 14px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--color-accent);
+}
+
+/* Lixos Bet na TV: medidas em em, para acompanhar o tamanho da tela. */
+.tv-bet {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1em;
+  padding: 0.6em 1em 0.65em;
+  border: 0.15em solid var(--color-accent);
+  border-radius: 0.9em;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.12), transparent 45%),
+    repeating-linear-gradient(115deg, rgb(0 0 0 / 0.12) 0 0.9em, transparent 0.9em 2.2em),
+    #12803a;
+  box-shadow:
+    0 0 0 0.12em var(--color-night),
+    0 0.35em 0 0.06em var(--color-night);
+}
+.tv-bet .bet-logo {
+  font-size: 1.5em;
+  text-shadow:
+    -0.06em 0 var(--color-night),
+    0.06em 0 var(--color-night),
+    0 -0.06em var(--color-night),
+    0 0.1em var(--color-night);
+}
+.tv-bet .bet-logo b {
+  margin-left: 0.2em;
+}
+.tv-bet-status {
+  display: block;
+  margin-top: 0.45em;
+  font-size: 0.95em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tv-bet-status .is-hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  color: var(--color-accent);
+}
+.tv-bet-status svg {
+  width: 1em;
+  height: 1em;
+}
+.tv-bet .tv-bet-prices {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5em;
+}
+.tv-bet-prices li {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.3em 0.5em 0.35em;
+  border-radius: 0.6em;
+  background: rgb(10 26 82 / 0.88);
+  text-align: center;
+}
+.tv-bet-prices span {
+  display: block;
+  overflow: hidden;
+  font-size: 0.95em;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-bet-prices b {
+  font-size: 1.6em;
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--color-accent);
+}
+.tv-bet.is-closed .tv-bet-prices {
+  opacity: 0.6;
+}
+.tv-bet-total {
+  font-size: 0.9em;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+.tv-bet-total .num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  font-size: 1.6em;
+  font-weight: 900;
+}
+.tv-bet-total svg {
+  width: 0.7em;
+  height: 0.88em;
+}
+@media (max-width: 600px) {
+  .tv-bet {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tv-bet-prices {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { ClockIcon } from "./icons";
 
 const everySecond = (tick: () => void) => {
   const timer = setInterval(tick, 1000);
@@ -69,4 +70,21 @@ export function useDialog(close: () => void): RefObject<HTMLDivElement | null> {
     };
   }, [close]);
   return ref;
+}
+
+/** Ainda aceita aposta? `open` é o que o servidor viu; no navegador vale o relógio. */
+export const isStillOpen = (open: boolean, closeAt: string | null, now: number | null) =>
+  closeAt == null || now == null ? open : open && Date.parse(closeAt) > now;
+
+/** "Fecha em 1:32" */
+export function BetClock({ closeAt, now }: { closeAt: string; now: number | null }) {
+  const left = now == null ? null : Math.max(0, Math.ceil((Date.parse(closeAt) - now) / 1000));
+  return (
+    <span className="is-hot" role="timer">
+      <ClockIcon width={13} height={13} />
+      {left == null
+        ? "Fecha já"
+        : `Fecha em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+    </span>
+  );
 }

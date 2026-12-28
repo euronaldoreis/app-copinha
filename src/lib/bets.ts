@@ -1,7 +1,8 @@
 // Regras da Lixos Bet: apostas de brincadeira, em latinhas. Cotação, situação
 // de cada aposta e saldo saem dos jogos; nada disso fica gravado.
-import type { Bet, BetHandout, Match } from "@/db/schema";
+import type { Bet, BetHandout, Entry, Match } from "@/db/schema";
 import { toChance, type Chance } from "./elo";
+import { hasScore, matchLoser } from "./tournament";
 
 /** Latinhas com que cada um começa a copinha. */
 export const START_CANS = 100;
@@ -17,6 +18,17 @@ export const UPSET_ODDS = 400;
 const MIN_ODDS = 105;
 // Teto baixo: um empate raro não pode decidir o ranking sozinho.
 const MAX_ODDS = 1000;
+/** No campeão são muitos concorrentes: o teto é um pouco maior. */
+const MAX_TITLE_ODDS = 1500;
+/** Título quase garantido não entra em aposta. */
+const SURE_TITLE = 0.95;
+
+/**
+ * Aposta no campeão: fica na mesma tabela das outras, sem jogo, com o
+ * participante escolhido em homeEntryId (e repetido em awayEntryId).
+ */
+export const TITLE_PICK = "campeao";
+export const isTitleBet = (bet: Pick<Bet, "pick">) => bet.pick === TITLE_PICK;
 
 export type BetPick = "home" | "draw" | "away";
 const PICKS: BetPick[] = ["home", "draw", "away"];
@@ -39,6 +51,12 @@ export function oddsOf(chance: Chance | null, knockout: boolean): Odds {
   const price = (pct: number) =>
     Math.max(MIN_ODDS, Math.min(MAX_ODDS, Math.round(10_000 / Math.max(pct, 1))));
   return { home: price(c.home), draw: knockout ? null : price(c.draw), away: price(c.away) };
+}
+
+/** Cotação do título pela chance (0 a 1). Null: sem chance ou já praticamente campeão. */
+export function titleOddsOf(chance: number): number | null {
+  if (chance <= 0 || chance >= SURE_TITLE) return null;
+  return Math.max(MIN_ODDS, Math.min(MAX_TITLE_ODDS, Math.round(100 / chance)));
 }
 
 /** 185 -> "1,85" */
@@ -101,6 +119,54 @@ export function betsOpen(
   );
 }
 
+/** Jogos que ainda aceitam aposta na fase que abre a edição (grupos ou 1ª fase da chave). */
+function openingGames(matches: Match[], editionStatus: string, now: number): Match[] {
+  const group = matches.filter((m) => m.stage === "grupo");
+  const opening = group.length
+    ? group
+    : matches.filter((m) => m.stage === "repescagem" || (m.stage === "mata" && m.round === 1));
+  return opening.filter((m) => betsOpen(m, editionStatus, now));
+}
+
+/** Dá para apostar no campeão? Só enquanto a fase de grupos ainda aceita apostas. */
+export const titleOpen = (matches: Match[], editionStatus: string, now: number) =>
+  openingGames(matches, editionStatus, now).length > 0;
+
+/** Quando fecha, se só faltam jogos com hora marcada. Null = ainda sem hora. */
+export function titleCloseAt(matches: Match[], editionStatus: string, now: number): string | null {
+  const times = openingGames(matches, editionStatus, now).map((m) => m.betsCloseAt);
+  return times.length > 0 && times.every((t) => t != null) ? times.sort().at(-1)! : null;
+}
+
+/** Já não pode ser campeão: perdeu no mata-mata ou ficou de fora dele. */
+export function outOfTitle(entryId: number, matches: Match[]): boolean {
+  const knockout = matches.filter((m) => m.stage === "mata" || m.stage === "repescagem");
+  if (knockout.some((m) => matchLoser(m) === entryId)) return true;
+  if (knockout.length === 0 || !matches.every((m) => m.stage !== "grupo" || hasScore(m)))
+    return false;
+  // Vaga que o organizador ainda vai preencher (repescagem): pode ser dele.
+  const vacant = (id: number | null, source: string | null) =>
+    id == null && !source?.startsWith("P:");
+  const undecided = knockout.some(
+    (m) =>
+      (m.stage === "repescagem" || m.round === 1) &&
+      (vacant(m.homeEntryId, m.homeSource) || vacant(m.awayEntryId, m.awaySource)),
+  );
+  return !undecided && !knockout.some((m) => m.homeEntryId === entryId || m.awayEntryId === entryId);
+}
+
+type Contender = Pick<Entry, "id" | "editionId" | "result" | "withdrawnStage">;
+
+/** Situação da aposta no campeão. Se o escolhido desistiu da copinha, volta. */
+function titleStatus(bet: Bet, matches: Match[], entries: Contender[]): BetStatus {
+  const chosen = entries.find((e) => e.id === bet.homeEntryId);
+  if (!chosen || chosen.withdrawnStage) return "devolvida";
+  if (entries.some((e) => e.editionId === bet.editionId && e.result === "campeao"))
+    return chosen.result === "campeao" ? "ganhou" : "perdeu";
+  const games = matches.filter((m) => m.editionId === bet.editionId);
+  return outOfTitle(chosen.id, games) ? "perdeu" : "aberta";
+}
+
 /** Quem joga só pode apostar na própria vitória. */
 export function allowedPicks(
   match: Pick<Match, "homeEntryId" | "awayEntryId">,
@@ -123,11 +189,14 @@ export interface Settled {
   status: BetStatus;
 }
 
-export function settle(bets: Bet[], matches: Match[]): Settled[] {
+/** Situação de cada aposta, pelos jogos e participantes. */
+export function settle(bets: Bet[], matches: Match[], entries: Contender[]): Settled[] {
   const byId = new Map(matches.map((m) => [m.id, m]));
   return bets.map((bet) => ({
     bet,
-    status: betStatus(bet, bet.matchId != null ? byId.get(bet.matchId) : undefined),
+    status: isTitleBet(bet)
+      ? titleStatus(bet, matches, entries)
+      : betStatus(bet, bet.matchId != null ? byId.get(bet.matchId) : undefined),
   }));
 }
 
@@ -155,8 +224,10 @@ export interface Magnate extends Wallet {
   wins: number;
   settled: number;
   open: Bet[];
-  /** Maior cotação que acertou numa vitória (empate não é zebra). */
+  /** Maior cotação que acertou numa vitória (empate e campeão não são zebra). */
   bestOdds: number;
+  /** Acertou o campeão. */
+  title: boolean;
   busts: number;
 }
 
@@ -177,7 +248,13 @@ export function magnates(settled: Settled[], handouts: BetHandout[]): Magnate[] 
         wins: won.length,
         settled: won.length + mine.filter((s) => s.status === "perdeu").length,
         open: mine.filter((s) => s.status === "aberta").map((s) => s.bet),
-        bestOdds: Math.max(0, ...won.filter((s) => s.bet.pick !== "draw").map((s) => s.bet.odds)),
+        bestOdds: Math.max(
+          0,
+          ...won
+            .filter((s) => s.bet.pick !== "draw" && !isTitleBet(s.bet))
+            .map((s) => s.bet.odds),
+        ),
+        title: won.some((s) => isTitleBet(s.bet)),
         busts: given.length,
       };
     })
@@ -194,6 +271,7 @@ export function magnateLine(m: Magnate, nameOf: (bet: Bet) => string | null): st
     const name = nameOf(m.open[0]);
     return name ? `Apostou tudo em ${name}` : "Apostou tudo no empate";
   }
+  if (m.title) return "Cravou o campeão";
   if (m.bestOdds >= UPSET_ODDS) return `Pegou zebra a ${formatOdds(m.bestOdds)}`;
   if (m.settled > 0) return `Acertou ${m.wins} de ${m.settled}`;
   return m.open.length === 1 ? "1 aposta em jogo" : `${m.open.length} apostas em jogo`;

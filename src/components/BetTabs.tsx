@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLiveRefresh } from "./betHooks";
 
 export interface BetTab {
@@ -11,13 +11,40 @@ export interface BetTab {
   content: ReactNode;
 }
 
+const OpenTab = createContext<(id: string) => void>(() => {});
+
+/** Botão que leva para outra aba (ex.: a faixa do campeão, em Jogos). */
+export function BetTabLink({
+  to,
+  className,
+  children,
+}: {
+  to: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const open = useContext(OpenTab);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => {
+        open(to);
+        window.scrollTo({ top: 0 });
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Abas da Lixos Bet. Enquanto a copinha rola, a tela se atualiza sozinha. */
 export function BetTabs({ tabs, live }: { tabs: BetTab[]; live: boolean }) {
   const [active, setActive] = useState(tabs[0].id);
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   useLiveRefresh(live);
   return (
-    <>
+    <OpenTab.Provider value={setActive}>
       <div role="tablist" className="bet-tabs" style={{ "--n": tabs.length } as React.CSSProperties}>
         {tabs.map((t) => (
           <button
@@ -38,6 +65,6 @@ export function BetTabs({ tabs, live }: { tabs: BetTab[]; live: boolean }) {
       <div role="tabpanel" id={`painel-${current.id}`} aria-labelledby={`aba-${current.id}`}>
         {current.content}
       </div>
-    </>
+    </OpenTab.Provider>
   );
 }

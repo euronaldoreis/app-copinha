@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BetHeader } from "@/components/BetBrand";
-import { BetGames, CollectButton, type BetGame } from "@/components/BetGames";
+import { BetGames, type BetGame } from "@/components/BetGames";
 import { BetRanking } from "@/components/BetRanking";
 import { BetRules } from "@/components/BetRules";
+import { CollectButton } from "@/components/BetSlip";
 import { BetTabs, type BetTab } from "@/components/BetTabs";
 import { BetResult, BetTickets, type Ticket } from "@/components/BetTickets";
+import { TitleBoard, TitleTeaser, type Contender } from "@/components/BetTitle";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import type { MatchSide } from "@/components/TeamShield";
 import { CanIcon } from "@/components/icons";
@@ -18,15 +20,20 @@ import {
   betsOpen,
   canCollect,
   careers,
+  isTitleBet,
   magnateLine,
   magnates,
   oddsOf,
+  outOfTitle,
+  payout,
   settle,
   signed,
+  titleCloseAt,
+  titleOpen,
   walletOf,
   type BetPick,
 } from "@/lib/bets";
-import { lastEditionWithBets, listBets } from "@/lib/betServices";
+import { lastEditionWithBets, listBets, titlePrices } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { plural } from "@/lib/labels";
@@ -79,7 +86,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
   // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
   const now = Date.now();
   const entryById = new Map(entries.map((e) => [e.id, e]));
-  const settled = settle(bets, matches);
+  const settled = settle(bets, matches, entries);
   const mine = settled.filter((s) => s.bet.playerId === myId);
   const wallet =
     myId != null ? walletOf(mine, handouts.filter((h) => h.playerId === myId)) : null;
@@ -126,9 +133,56 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       };
     });
 
+  // Aposta no campeão: do favorito à zebra; quem caiu vai para o fim.
+  const titleBets = settled.filter((s) => isTitleBet(s.bet));
+  const myTitle = mine.find((s) => isTitleBet(s.bet) && s.status !== "devolvida")?.bet;
+  const market = {
+    open: titleOpen(matches, edition.status, now),
+    closeAt: titleCloseAt(matches, edition.status, now),
+    until: edition.format === "grupos" ? "dos grupos" : "da 1ª fase",
+  };
+  const prices = live ? titlePrices(data, edition.id) : new Map<number, number | null>();
+  const contenders: Contender[] = entries
+    .map((e) => {
+      const out = e.withdrawnStage
+        ? "Saiu"
+        : outOfTitle(e.id, matches)
+          ? "Eliminado"
+          : market.open && prices.get(e.id) == null
+            ? "Sem chance"
+            : null;
+      return {
+        entryId: e.id,
+        side: side(e.id),
+        odds: out ? null : (prices.get(e.id) ?? null),
+        out,
+        count: titleBets.filter((s) => s.bet.homeEntryId === e.id && s.status !== "devolvida").length,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.out != null) - Number(b.out != null) ||
+        (a.odds ?? 0) - (b.odds ?? 0) ||
+        a.side.name.localeCompare(b.side.name, "pt-BR"),
+    );
+  const favorite = contenders[0]?.odds != null ? contenders[0] : null;
+
   const matchById = new Map(matches.map((m) => [m.id, m]));
   const tickets: Ticket[] = mine
     .map(({ bet, status }) => {
+      if (isTitleBet(bet)) {
+        const p = entryById.get(bet.homeEntryId)?.player;
+        return {
+          id: bet.id,
+          status,
+          title: true,
+          pick: p ? { name: p.name, photoUrl: p.photoUrl, avatar: p.avatar } : null,
+          about: `Campeão da copinha #${edition.number}`,
+          score: null,
+          stake: bet.stake,
+          odds: bet.odds,
+        };
+      }
       const m = bet.matchId != null ? matchById.get(bet.matchId) : undefined;
       const home = entryById.get(bet.homeEntryId)?.player;
       const away = entryById.get(bet.awayEntryId)?.player;
@@ -142,6 +196,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       return {
         id: bet.id,
         status,
+        title: false,
         pick: pick ? { name: pick.name, photoUrl: pick.photoUrl, avatar: pick.avatar } : null,
         about: [
           number ? `Jogo ${number}` : "",
@@ -172,7 +227,11 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
   const general = careers(
     data.editions.map((e) => ({
       ended: e.status === "encerrada",
-      settled: settle(ofEdition(all.bets, e.id), ofEdition(data.matches, e.id)),
+      settled: settle(
+        ofEdition(all.bets, e.id),
+        ofEdition(data.matches, e.id),
+        ofEdition(data.entries, e.id),
+      ),
       handouts: ofEdition(all.handouts, e.id),
     })),
   );
@@ -185,6 +244,19 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       label: "Jogos",
       content: (
         <section>
+          <TitleTeaser
+            {...market}
+            number={edition.number}
+            favorite={favorite && { name: favorite.side.name, odds: favorite.odds! }}
+            mine={
+              myTitle && !outOfTitle(myTitle.homeEntryId, matches)
+                ? {
+                    name: side(myTitle.homeEntryId).name,
+                    back: payout(myTitle.stake, myTitle.odds),
+                  }
+                : null
+            }
+          />
           <div className="bet-heading">
             <h2>Próximos jogos</h2>
             <BetRules />
@@ -201,6 +273,31 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
             <Empty>O próximo confronto ainda não está definido.</Empty>
           )}
         </section>
+      ),
+    });
+  if (live)
+    tabs.push({
+      id: "campeao",
+      label: "Campeão",
+      content: (
+        <TitleBoard
+          {...market}
+          number={edition.number}
+          contenders={contenders}
+          mine={
+            myTitle
+              ? {
+                  id: myTitle.id,
+                  entryId: myTitle.homeEntryId,
+                  stake: myTitle.stake,
+                  odds: myTitle.odds,
+                }
+              : null
+          }
+          balance={wallet?.balance ?? null}
+          canCollect={wallet != null && canCollect(wallet)}
+          editionId={edition.id}
+        />
       ),
     });
   if (myId != null)

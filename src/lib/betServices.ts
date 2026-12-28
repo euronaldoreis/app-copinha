@@ -1,24 +1,32 @@
 // Leitura e escrita da Lixos Bet. As regras ficam em bets.ts.
+import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { betHandouts, bets, editions, matches } from "@/db/schema";
+import { betHandouts, bets, editions, entries, matches, type Bet } from "@/db/schema";
 import {
   CLOSE_MS,
   HANDOUT_CANS,
+  TITLE_PICK,
   allowedPicks,
   betStatus,
   betsOpen,
   canCollect,
   formatOdds,
+  isTitleBet,
   oddsOf,
   settle,
+  titleOddsOf,
+  titleOpen,
   walletOf,
   type BetPick,
 } from "./bets";
 import { computeElo } from "./elo";
 import { UserError, loadAll } from "./services";
+import type { AllData } from "./stats";
+import { cachedTitleChances, titleChances } from "./titleOdds";
 
 const CLOSED = "As apostas deste jogo já fecharam.";
+const TITLE_CLOSED = "As apostas no campeão já fecharam.";
 
 /** Apostas e latinhas catadas: de uma edição ou, sem ela, de todas. */
 export async function listBets(db: Db, editionId?: number) {
@@ -58,16 +66,17 @@ export async function editionHasBets(db: Db, editionId: number): Promise<boolean
 
 /** Saldo de um jogador na edição, com as apostas dele. */
 async function playerWallet(tx: Db, editionId: number, playerId: number) {
-  const [mine, handouts, games] = await Promise.all([
+  const [mine, handouts, games, contenders] = await Promise.all([
     tx.select().from(bets).where(and(eq(bets.editionId, editionId), eq(bets.playerId, playerId))),
     tx
       .select()
       .from(betHandouts)
       .where(and(eq(betHandouts.editionId, editionId), eq(betHandouts.playerId, playerId))),
     tx.select().from(matches).where(eq(matches.editionId, editionId)),
+    tx.select().from(entries).where(eq(entries.editionId, editionId)),
   ]);
-  const settled = settle(mine, games);
-  return { settled, games, wallet: walletOf(settled, handouts) };
+  const settled = settle(mine, games, contenders);
+  return { settled, games, contenders, wallet: walletOf(settled, handouts) };
 }
 
 export async function getWallet(db: Db, editionId: number, playerId: number) {
@@ -81,6 +90,38 @@ async function getEditionStatus(tx: Db, editionId: number) {
     .where(eq(editions.id, editionId));
   if (!row) throw new UserError("Edição não encontrada.");
   return row.status;
+}
+
+function parseStake(value: unknown) {
+  const stake = Number(value);
+  if (!Number.isInteger(stake) || stake < 1) throw new UserError("Escolha quantas latinhas apostar.");
+  return stake;
+}
+
+function checkOdds(price: number, shown: unknown) {
+  if (price !== Number(shown))
+    throw new UserError(`A cotação mudou para ${formatOdds(price)}. Confira e aposte de novo.`);
+}
+
+/**
+ * Grava a aposta, no lugar da anterior se houver uma (as latinhas dela entram
+ * no que dá para apostar).
+ */
+async function saveBet(
+  tx: Db,
+  bet: Omit<typeof bets.$inferInsert, "id">,
+  balance: number,
+  previous: { bet: Bet; status: string } | undefined,
+) {
+  const available = balance + (previous?.status === "aberta" ? previous.bet.stake : 0);
+  if (bet.stake > available)
+    throw new UserError(
+      available > 0
+        ? `Você só tem ${available} ${available === 1 ? "latinha" : "latinhas"}.`
+        : "Suas latinhas acabaram.",
+    );
+  if (previous) await tx.delete(bets).where(eq(bets.id, previous.bet.id));
+  await tx.insert(bets).values(bet);
 }
 
 export interface BetInput {
@@ -97,8 +138,7 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
   const target = data.matches.find((m) => m.id === input.matchId);
   if (!target) throw new UserError("Jogo não encontrado.");
   const { editionId } = target;
-  const stake = Number(input.stake);
-  if (!Number.isInteger(stake) || stake < 1) throw new UserError("Escolha quantas latinhas apostar.");
+  const stake = parseStake(input.stake);
   const playerOf = new Map(data.entries.map((e) => [e.id, e.playerId]));
   const home = playerOf.get(target.homeEntryId ?? -1);
   const away = playerOf.get(target.awayEntryId ?? -1);
@@ -112,8 +152,7 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
   const mine = data.entries.find((e) => e.editionId === editionId && e.playerId === playerId);
   if (!allowedPicks(target, mine?.id ?? null).includes(pick))
     throw new UserError("No seu próprio jogo, só dá para apostar em você.");
-  if (price !== Number(input.odds))
-    throw new UserError(`A cotação mudou para ${formatOdds(price)}. Confira e aposte de novo.`);
+  checkOdds(price, input.odds);
 
   await db.transaction(async (tx) => {
     // De novo aqui dentro: o placar ou o fechamento podem ter chegado antes.
@@ -127,25 +166,92 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
       match.awayEntryId !== target.awayEntryId
     )
       throw new UserError(CLOSED);
-    const previous = settled.find((s) => s.bet.matchId === match.id);
-    const available = wallet.balance + (previous?.status === "aberta" ? previous.bet.stake : 0);
-    if (stake > available)
-      throw new UserError(
-        available > 0
-          ? `Você só tem ${available} ${available === 1 ? "latinha" : "latinhas"}.`
-          : "Suas latinhas acabaram.",
-      );
-    if (previous) await tx.delete(bets).where(eq(bets.id, previous.bet.id));
-    await tx.insert(bets).values({
-      editionId,
-      playerId,
-      matchId: match.id,
-      homeEntryId: match.homeEntryId!,
-      awayEntryId: match.awayEntryId!,
-      pick,
-      stake,
-      odds: price,
-    });
+    await saveBet(
+      tx,
+      {
+        editionId,
+        playerId,
+        matchId: match.id,
+        homeEntryId: match.homeEntryId!,
+        awayEntryId: match.awayEntryId!,
+        pick,
+        stake,
+        odds: price,
+      },
+      wallet.balance,
+      settled.find((s) => s.bet.matchId === match.id),
+    );
+  });
+}
+
+/** Cotação de cada participante para campeão (null = não dá para apostar nele). */
+export function titlePrices(data: AllData, editionId: number): Map<number, number | null> {
+  const list = data.entries.filter((e) => e.editionId === editionId);
+  const games = data.matches.filter((m) => m.editionId === editionId);
+  // A força sai de todos os jogos já feitos: qualquer placar novo muda a conta.
+  const state = createHash("sha1")
+    .update(
+      JSON.stringify([
+        editionId,
+        list.map((e) => [e.id, e.playerId, e.groupLabel, e.seed, e.withdrawnStage]),
+        data.matches.map((m) => [
+          m.id,
+          m.homeEntryId,
+          m.awayEntryId,
+          m.homeScore,
+          m.awayScore,
+          m.homePens,
+          m.awayPens,
+          m.walkover,
+        ]),
+      ]),
+    )
+    .digest("hex");
+  const chances = cachedTitleChances(state, () => {
+    const elo = computeElo(data);
+    const playerOf = new Map(list.map((e) => [e.id, e.playerId]));
+    return titleChances(list, games, (home, away, knockout) =>
+      elo.chance(playerOf.get(home)!, playerOf.get(away)!, knockout),
+    );
+  });
+  return new Map(list.map((e) => [e.id, titleOddsOf(chances.get(e.id) ?? 0)]));
+}
+
+export interface TitleBetInput {
+  editionId: number;
+  entryId: number;
+  stake: unknown;
+  odds: unknown;
+}
+
+/** Aposta no campeão. Uma por copinha: apostar de novo troca a anterior. */
+export async function placeTitleBet(db: Db, playerId: number, input: TitleBetInput) {
+  const { editionId, entryId } = input;
+  const stake = parseStake(input.stake);
+  const price = titlePrices(await loadAll(db), editionId).get(entryId);
+  if (price == null) throw new UserError("Não dá para apostar nesse jogador para campeão.");
+  checkOdds(price, input.odds);
+  await db.transaction(async (tx) => {
+    const { settled, games, contenders, wallet } = await playerWallet(tx, editionId, playerId);
+    const status = await getEditionStatus(tx, editionId);
+    if (!titleOpen(games, status, Date.now())) throw new UserError(TITLE_CLOSED);
+    if (contenders.find((e) => e.id === entryId)?.withdrawnStage)
+      throw new UserError("Esse jogador saiu da competição.");
+    await saveBet(
+      tx,
+      {
+        editionId,
+        playerId,
+        matchId: null,
+        homeEntryId: entryId,
+        awayEntryId: entryId,
+        pick: TITLE_PICK,
+        stake,
+        odds: price,
+      },
+      wallet.balance,
+      settled.find((s) => isTitleBet(s.bet)),
+    );
   });
 }
 
@@ -157,6 +263,14 @@ export async function cancelBet(db: Db, playerId: number, betId: number) {
       .from(bets)
       .where(and(eq(bets.id, betId), eq(bets.playerId, playerId)));
     if (!bet) throw new UserError("Aposta não encontrada.");
+    if (isTitleBet(bet)) {
+      const { settled, games } = await playerWallet(tx, bet.editionId, playerId);
+      const open = titleOpen(games, await getEditionStatus(tx, bet.editionId), Date.now());
+      if (!open || settled.find((s) => s.bet.id === bet.id)?.status !== "aberta")
+        throw new UserError(`${TITLE_CLOSED.slice(0, -1)}: não dá mais para desfazer.`);
+      await tx.delete(bets).where(eq(bets.id, bet.id));
+      return;
+    }
     const [match] =
       bet.matchId != null ? await tx.select().from(matches).where(eq(matches.id, bet.matchId)) : [];
     const status = await getEditionStatus(tx, bet.editionId);

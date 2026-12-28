@@ -77,8 +77,13 @@ function RulesDialog({ close }: { close: () => void }) {
               Não tem empate: vale quem passar, até nos pênaltis.
             </li>
             <li>
+              <b>Campeão</b>
+              Uma aposta por copinha em quem leva a taça, até o fim da fase de grupos. A cotação sai
+              de milhares de simulações do resto da copinha.
+            </li>
+            <li>
               <b>Latinhas de volta</b>
-              Se der W.O. ou o confronto mudar, a aposta é devolvida. Se um placar for corrigido, os
+              Se der W.O., o confronto mudar ou o seu campeão desistir, a aposta é devolvida. Se um placar for corrigido, os
               pagamentos são refeitos.
             </li>
             <li>
