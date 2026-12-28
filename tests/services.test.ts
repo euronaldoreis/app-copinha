@@ -1950,4 +1950,33 @@ describe("escolha dos times numa edição com grupos", () => {
       expect(await times(id)).toMatchObject({ startedAt: null, finishedAt: null });
     });
   });
+
+  it("guarda o local, com uma grafia só para todas as edições", async () => {
+    const create = (number: number, place?: string) =>
+      createEdition(db, { ...baseEdition, name: `Copinha ${number}`, number, place, playerIds: [] });
+    const place = async (id: number) => (await view(id)).edition.place;
+    const a = await create(90, "  Casa do   brando ");
+    const b = await create(91, "CASA DO BRANDO");
+    const c = await create(92);
+    expect([await place(a.id), await place(b.id), await place(c.id)]).toEqual([
+      "Casa do brando",
+      "Casa do brando",
+      null,
+    ]);
+
+    // corrigir a grafia em uma corrige em todas
+    const save = (id: number, number: number, value?: string) =>
+      updateEdition(db, id, { ...baseEdition, name: `Copinha ${number}`, number, place: value });
+    await save(a.id, 90, "Casa do Brando");
+    expect([await place(a.id), await place(b.id)]).toEqual(["Casa do Brando", "Casa do Brando"]);
+
+    // sem o campo não muda; vazio tira; outro local só vale para a edição
+    await save(a.id, 90);
+    expect(await place(a.id)).toBe("Casa do Brando");
+    await save(c.id, 92, "Arena Tarumã");
+    await save(b.id, 91, "arena taruma");
+    expect([await place(a.id), await place(b.id)]).toEqual(["Casa do Brando", "Arena Tarumã"]);
+    await save(a.id, 90, "");
+    expect(await place(a.id)).toBeNull();
+  });
 });

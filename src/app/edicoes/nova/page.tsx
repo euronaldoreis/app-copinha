@@ -6,6 +6,7 @@ import { PageTitle } from "@/components/ui";
 import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
+import { knownPlaces } from "@/lib/places";
 import { listPlayers, nextEditionNumber, sortEditions } from "@/lib/services";
 
 export const metadata: Metadata = { title: "Nova edição" };
@@ -19,7 +20,8 @@ export default async function NewEditionPage() {
     getData(),
   ]);
   // Jogos já usados, do mais recente para o mais antigo, como sugestão.
-  const games = [...new Set(sortEditions(data.editions).map((e) => e.game))];
+  const recent = sortEditions(data.editions);
+  const games = [...new Set(recent.map((e) => e.game))];
   // Quem mais participou aparece primeiro (conta todas as inscrições, inclusive
   // de edições que ainda não começaram); empate fica em ordem alfabética.
   const participations = new Map<number, number>();
@@ -41,6 +43,7 @@ export default async function NewEditionPage() {
         players={ordered}
         nextNumber={nextNumber}
         games={games}
+        places={knownPlaces(recent)}
         today={todayISO()}
       />
     </>

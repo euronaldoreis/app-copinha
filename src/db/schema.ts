@@ -78,6 +78,8 @@ export const editions = sqliteTable("editions", {
   name: text("name").notNull(),
   game: text("game").notNull(),
   playedOn: text("played_on"),
+  /** Onde a edição acontece ("Casa do Brando"). */
+  place: text("place"),
   /** grupos | liga | mata | manual */
   format: text("format").notNull(),
   groupsCount: integer("groups_count").notNull().default(0),

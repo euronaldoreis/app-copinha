@@ -202,6 +202,7 @@ export interface NewEditionPayload {
   number: number;
   game: string;
   playedOn: string;
+  place: string;
   useTeams: boolean;
   config: FormatConfig;
   playerIds: number[];
@@ -227,6 +228,7 @@ export async function updateEditionAction(_prev: ActionState, fd: FormData) {
       number: fd.get("number"),
       game: fd.get("game"),
       playedOn: fd.get("playedOn"),
+      place: fd.get("place"),
       notes: fd.get("notes"),
       startedAt: fd.get("startedAt"),
       finishedAt: fd.get("finishedAt"),

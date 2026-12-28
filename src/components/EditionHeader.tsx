@@ -4,12 +4,14 @@ import { FORMAT_LABELS, STATUS_LABELS, formatDate } from "@/lib/labels";
 import type { Format } from "@/lib/tournament";
 import { Arcade } from "./Arcade";
 import { Elapsed } from "./Elapsed";
+import { PinIcon } from "./icons";
 import { Ball3D, Trophy3D } from "./icons3d";
 
 interface HeaderEdition {
   name: string;
   game: string;
   playedOn: string | null;
+  place: string | null;
   format: string;
   status: string;
   startedAt: string | null;
@@ -102,6 +104,12 @@ export function EditionHeader({
           <p className="ed-status">
             {edition.status === "andamento" && <span className="blink" aria-hidden="true" />}
             {manual ? formatName : STATUS_LABELS[edition.status]}
+            {edition.place && (
+              <b>
+                <PinIcon width={14} height={14} />
+                <span className="truncate">{edition.place}</span>
+              </b>
+            )}
           </p>
           <h1 className={`ed-title text-title ${edition.name.length > 16 ? "is-long" : ""}`} aria-label={edition.name}>
             <Arcade>{edition.name}</Arcade>
