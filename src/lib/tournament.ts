@@ -1178,3 +1178,49 @@ export function computeResults(
   results.set(matchLoser(final)!, "vice");
   return { finished: true, results };
 }
+
+/**
+ * Marcar (ou desmarcar) a saída de alguém mexeria em algum jogo? Compara o que
+ * a chave faria com a marca de hoje e com a nova.
+ */
+export function withdrawalIsJustAMark(
+  entries: EntryLike[],
+  matches: MatchLike[],
+  entryId: number,
+  withdrawnStage: "mata" | null,
+): boolean {
+  const changes = (list: EntryLike[]) => JSON.stringify(resolveKnockout(list, matches).changes);
+  return (
+    changes(entries) ===
+    changes(entries.map((e) => (e.id === entryId ? { ...e, withdrawnStage } : e)))
+  );
+}
+
+/**
+ * Saída registrada depois de a edição acabar: alguém se classificou, desistiu
+ * antes do primeiro jogo do mata-mata e outro do mesmo grupo, que tinha
+ * terminado atrás dele, jogou. Devolve quem entrou, ou null se não foi o caso.
+ */
+export function pastWithdrawal(
+  entries: (EntryLike & { replacedBy?: number | null })[],
+  matches: MatchLike[],
+  entryId: number,
+): { replacedBy: number } | null {
+  const me = entries.find((e) => e.id === entryId);
+  if (!me || me.withdrawnStage || !matches.some((m) => m.stage === "grupo")) return null;
+  if (!groupStageComplete(matches)) return null;
+  const knockout = matches.filter((m) => m.stage !== "grupo");
+  const plays = (id: number) => knockout.some((m) => m.homeEntryId === id || m.awayEntryId === id);
+  if (plays(entryId)) return null;
+  const rows =
+    standingsByGroup(entries, matches).find((t) => t.label === me.groupLabel)?.rows ?? [];
+  const taken = new Set(entries.map((e) => e.replacedBy).filter((id) => id != null));
+  // O último da classificação a entrar é quem ficaria de fora sem a desistência.
+  const replacedBy = rows
+    .slice(rows.findIndex((r) => r.entryId === entryId) + 1)
+    .map((r) => r.entryId)
+    .filter((id) => plays(id) && !taken.has(id))
+    .at(-1);
+  if (replacedBy == null || !withdrawalIsJustAMark(entries, matches, entryId, "mata")) return null;
+  return { replacedBy };
+}

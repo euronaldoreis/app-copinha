@@ -58,6 +58,8 @@ import {
   resolveKnockout,
   validateConfig,
   validateGroupSizes,
+  pastWithdrawal,
+  withdrawalIsJustAMark,
   withdrawalPlan,
   type Format,
   type FormatConfig,
@@ -2351,7 +2353,9 @@ const WALKOVER_LOCKED =
  * Um participante sai da competição com a edição em andamento. Os placares já
  * lançados ficam e os jogos que faltam viram W.O. para os adversários. Com
  * `substitute`, quem já estava classificado (e ainda não jogou o mata-mata) dá
- * a vaga ao próximo da classificação, e os outros confrontos não mudam.
+ * a vaga ao próximo da classificação, e os outros confrontos não mudam. Com a
+ * edição encerrada, só registra a desistência de quem não jogou o mata-mata:
+ * jogos, placares e colocações ficam como estão.
  */
 export async function withdrawEntry(
   db: Db,
@@ -2361,6 +2365,22 @@ export async function withdrawEntry(
   const entry = await getEntry(db, entryId);
   const { editionId } = entry;
   const edition = await getEdition(db, editionId);
+  if (edition.format !== "manual" && edition.status === "encerrada") {
+    const [entryRows, matchRows] = await Promise.all([
+      db.select().from(entries).where(eq(entries.editionId, editionId)),
+      db.select().from(matches).where(eq(matches.editionId, editionId)),
+    ]);
+    const past = pastWithdrawal(entryRows, matchRows, entryId);
+    if (!past)
+      throw new UserError(
+        "Com a edição encerrada, só dá para registrar a saída de quem se classificou e não jogou o mata-mata.",
+      );
+    await db
+      .update(entries)
+      .set({ withdrawnStage: "mata", replacedBy: past.replacedBy })
+      .where(eq(entries.id, entryId));
+    return;
+  }
   if (edition.format === "manual" || edition.status !== "andamento")
     throw new UserError(
       "Só dá para registrar a saída com a edição em andamento. Antes da tabela, tire o jogador em Participantes.",
@@ -2403,6 +2423,20 @@ export async function undoWithdrawal(db: Db, entryId: number) {
   const entry = await getEntry(db, entryId);
   if (!entry.withdrawnStage) throw new UserError("Esse participante não saiu da competição.");
   const { editionId, replacedBy } = entry;
+  // Edição encerrada e sem W.O. dele: tira só a marca, os jogos não mudam.
+  if ((await getEdition(db, editionId)).status === "encerrada") {
+    const [entryRows, matchRows] = await Promise.all([
+      db.select().from(entries).where(eq(entries.editionId, editionId)),
+      db.select().from(matches).where(eq(matches.editionId, editionId)),
+    ]);
+    if (withdrawalIsJustAMark(entryRows, matchRows, entryId, null)) {
+      await db
+        .update(entries)
+        .set({ withdrawnStage: null, replacedBy: null })
+        .where(eq(entries.id, entryId));
+      return;
+    }
+  }
   await db.transaction(async (tx) => {
     const rowsNow = () => tx.select().from(matches).where(eq(matches.editionId, editionId));
     const real = (list: Match[]) => list.filter((m) => m.homeScore != null && !m.walkover).length;

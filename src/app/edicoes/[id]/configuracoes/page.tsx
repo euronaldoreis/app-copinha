@@ -33,6 +33,8 @@ import {
 import {
   GROUP_LABELS,
   knockoutRounds,
+  pastWithdrawal,
+  withdrawalIsJustAMark,
   withdrawalPlan,
   type Format,
 } from "@/lib/tournament";
@@ -81,6 +83,8 @@ export default async function EditionSettingsPage(
   );
 
   // Saída no meio da edição: quem ainda pode sair e o que acontece com cada um.
+  // Já encerrada, só cabe registrar quem se classificou e não jogou o mata-mata.
+  const over = edition.status === "encerrada";
   const nameOf = (entryId: number | null) =>
     entries.find((e) => e.id === entryId)?.player.name ?? null;
   const canLeave =
@@ -100,13 +104,31 @@ export default async function EditionSettingsPage(
                 },
               ];
         })
-      : [];
+      : over && !manual
+        ? byName.flatMap((e) => {
+            const past = pastWithdrawal(entries, matches, e.id);
+            return past
+              ? [
+                  {
+                    entryId: e.id,
+                    name: e.player.name,
+                    stage: "mata" as const,
+                    pending: 0,
+                    opponent: null,
+                    substitute: nameOf(past.replacedBy),
+                    past: true,
+                  },
+                ]
+              : [];
+          })
+        : [];
   const left = byName
     .filter((e) => e.withdrawnStage)
     .map((e) => ({
       entryId: e.id,
       name: e.player.name,
       replacedBy: nameOf(e.replacedBy),
+      justAMark: over && withdrawalIsJustAMark(entries, matches, e.id, null),
     }));
 
   return (

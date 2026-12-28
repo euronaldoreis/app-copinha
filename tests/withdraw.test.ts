@@ -318,6 +318,62 @@ describe("saída de jogador já classificado", () => {
   });
 });
 
+describe("saída registrada com a edição encerrada", () => {
+  /** Como na Copinha 18: o 2º do grupo desistiu, os de trás subiram e o 5º entrou. */
+  async function shifted() {
+    const id = await edition({ groupsCount: 1, format: "liga" });
+    await play(id, "grupo");
+    const rows = (await table(id, "A")).map((r) => r.entryId);
+    const [first, quitter, third, fourth, fifth] = rows;
+    const sf = (await knockoutOf(id)).filter((m) => m.stage === "mata" && m.round === 1);
+    const up = new Map([[quitter, third], [third, fourth], [fourth, fifth], [first, first]]);
+    await setKnockoutSlots(
+      db,
+      id,
+      sf.flatMap((m) => [
+        { matchId: m.id, side: "home" as const, entryId: up.get(m.homeEntryId!)! },
+        { matchId: m.id, side: "away" as const, entryId: up.get(m.awayEntryId!)! },
+      ]),
+    );
+    await play(id);
+    return { id, quitter, fifth, others: rows.filter((r) => r !== quitter) };
+  }
+
+  it("só marca a desistência: jogos, placares, colocações e horários ficam iguais", async () => {
+    const { id, quitter, fifth, others } = await shifted();
+    const before = await view(id);
+    expect(before.edition.status).toBe("encerrada");
+    // Só quem ficou de fora tendo a vaga pode ser marcado.
+    for (const other of others) await expect(withdrawEntry(db, other)).rejects.toThrow(/encerrada/);
+
+    await withdrawEntry(db, quitter);
+    const after = await view(id);
+    expect(after.matches).toEqual(before.matches);
+    expect(after.edition).toEqual(before.edition);
+    expect(after.entries.map((e) => [e.id, e.result])).toEqual(before.entries.map((e) => [e.id, e.result]));
+    expect(after.entries.find((e) => e.id === quitter)).toMatchObject({
+      withdrawnStage: "mata",
+      replacedBy: fifth,
+    });
+    await expect(withdrawEntry(db, quitter)).rejects.toThrow(/encerrada/);
+
+    // Marcado por engano: volta exatamente ao que era.
+    await undoWithdrawal(db, quitter);
+    expect(await view(id)).toEqual(before);
+  });
+
+  it("depois de encerrar, desfazer um W.O. ainda reabre o jogo", async () => {
+    const id = await edition({});
+    await play(id, "grupo");
+    await play(id, "mata", 2);
+    const final = (await knockoutOf(id)).find((m) => m.round === 2)!;
+    await withdrawEntry(db, final.homeEntryId!);
+    expect((await view(id)).edition.status).toBe("encerrada");
+    await undoWithdrawal(db, final.homeEntryId!);
+    expect((await view(id)).edition.status).toBe("andamento");
+  });
+});
+
 describe("saídas aleatórias", () => {
   it("a chave nunca trava e quem saiu nunca é campeão", () => {
     // Gerador fixo, para o teste ser sempre o mesmo.

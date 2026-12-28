@@ -15,6 +15,8 @@ export interface WithdrawPlayer {
   opponent: string | null;
   /** Quem pode entrar na vaga dele no mata-mata. */
   substitute: string | null;
+  /** Edição já encerrada: só registra, nada muda nos jogos. */
+  past?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export function WithdrawForm({
   /** Quem ainda está na disputa. */
   players: WithdrawPlayer[];
   /** Quem já saiu. */
-  left: { entryId: number; name: string; replacedBy: string | null }[];
+  left: { entryId: number; name: string; replacedBy: string | null; justAMark: boolean }[];
   /** A edição tem mata-mata depois dos grupos (ou da liga). */
   knockout: boolean;
 }) {
@@ -44,19 +46,21 @@ export function WithdrawForm({
     : "O adversário vence por W.O.";
   const effect = !player
     ? null
-    : player.stage === "grupo"
-      ? `${
-          player.pending === 0
-            ? "Ele já fez todos os jogos dele"
-            : `${player.pending === 1 ? "O jogo que falta vira vitória do adversário" : `Os ${player.pending} jogos que faltam viram vitória dos adversários`} por W.O. (${WALKOVER_GOALS} a 0)`
-        }. Os placares já lançados continuam. ${player.name} vai para o fim da tabela${
-          knockout ? " e, se fosse se classificar, a vaga fica com o próximo" : ""
-        }.`
-      : player.pending === 0
-        ? `${player.name} não poderá mais ser escolhido para a repescagem.`
-        : swap
-          ? `${player.substitute} joga no lugar de ${player.name}. Os outros confrontos não mudam.`
-          : `${walkover} Os placares já lançados continuam.`;
+    : player.past
+      ? `${player.name} se classificou e não jogou o mata-mata; ${player.substitute} entrou na vaga. A tabela passa a mostrar que ${player.name} desistiu. Jogos, placares e colocações não mudam.`
+      : player.stage === "grupo"
+        ? `${
+            player.pending === 0
+              ? "Ele já fez todos os jogos dele"
+              : `${player.pending === 1 ? "O jogo que falta vira vitória do adversário" : `Os ${player.pending} jogos que faltam viram vitória dos adversários`} por W.O. (${WALKOVER_GOALS} a 0)`
+          }. Os placares já lançados continuam. ${player.name} vai para o fim da tabela${
+            knockout ? " e, se fosse se classificar, a vaga fica com o próximo" : ""
+          }.`
+        : player.pending === 0
+          ? `${player.name} não poderá mais ser escolhido para a repescagem.`
+          : swap
+            ? `${player.substitute} joga no lugar de ${player.name}. Os outros confrontos não mudam.`
+            : `${walkover} Os placares já lançados continuam.`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -87,7 +91,7 @@ export function WithdrawForm({
               ))}
             </select>
           </label>
-          {player?.substitute && (
+          {player?.substitute && !player.past && (
             <fieldset>
               <legend className="label">A vaga no mata-mata</legend>
               <div className="flex flex-wrap gap-1">
@@ -146,9 +150,13 @@ export function WithdrawForm({
                   <input type="hidden" name="entryId" value={l.entryId} />
                   <SubmitButton
                     className="btn"
-                    confirm={`Desfazer a saída de ${l.name}? Os W.O. dele voltam a ser jogos por jogar${
-                      l.replacedBy ? ` e a vaga de ${l.replacedBy} volta para ele` : ""
-                    }.`}
+                    confirm={
+                      l.justAMark
+                        ? `Tirar a marca de desistência de ${l.name}? Jogos e placares não mudam.`
+                        : `Desfazer a saída de ${l.name}? Os W.O. dele voltam a ser jogos por jogar${
+                            l.replacedBy ? ` e a vaga de ${l.replacedBy} volta para ele` : ""
+                          }.`
+                    }
                   >
                     Desfazer saída
                   </SubmitButton>
