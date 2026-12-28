@@ -256,3 +256,28 @@ export const SettingsIcon = icon(
     <circle cx="12" cy="12" r="6.5" />
   </>,
 );
+
+/** Latinha amassada: a moeda da Lixos Bet. Tem cores próprias. */
+export function CanIcon(props: P) {
+  return (
+    <svg width="16" height="20" viewBox="0 0 24 30" aria-hidden="true" {...props}>
+      <path
+        d="M4 6.5C4 5 5 4 6.5 3.5h11C19 4 20 5 20 6.5v17c0 1.5-1 2.5-2.5 3h-11C5 26 4 25 4 23.5Z"
+        fill="#37b455"
+        stroke="#0a1a52"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <path d="M4.5 9h15v11.5h-15Z" fill="#ffd95e" />
+      <path d="M7 5h10" stroke="#e8eefc" strokeWidth="2.2" strokeLinecap="round" />
+      <path
+        d="m12 11 2.6 4H9.4ZM9.4 18.5h5.2"
+        fill="none"
+        stroke="#0a1a52"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

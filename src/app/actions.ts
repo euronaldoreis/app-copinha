@@ -12,6 +12,7 @@ import {
   requireAdmin,
 } from "@/lib/auth";
 import { ApiFootballError } from "@/lib/apiFootball";
+import * as bet from "@/lib/betServices";
 import * as svc from "@/lib/services";
 import type { FormatConfig } from "@/lib/tournament";
 
@@ -467,6 +468,39 @@ export async function saveResultAction(
 
 export async function clearResultAction(matchId: number): Promise<ActionState> {
   return run(() => svc.clearMatchResult(getDb(), matchId));
+}
+
+// --- Lixos Bet ---------------------------------------------------------------
+
+/** Executa uma ação do próprio jogador: quem ele é vem da sessão, nunca da tela. */
+async function runAsPlayer(fn: (playerId: number) => Promise<unknown>): Promise<ActionState> {
+  const playerId = await currentPlayerId();
+  if (playerId == null)
+    return { error: "Abra o seu link de jogador de novo para apostar." };
+  try {
+    await fn(playerId);
+  } catch (err) {
+    if (err instanceof svc.UserError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function placeBetAction(input: bet.BetInput): Promise<ActionState> {
+  return runAsPlayer((playerId) => bet.placeBet(getDb(), playerId, input));
+}
+
+export async function cancelBetAction(betId: number): Promise<ActionState> {
+  return runAsPlayer((playerId) => bet.cancelBet(getDb(), playerId, betId));
+}
+
+export async function collectCansAction(editionId: number): Promise<ActionState> {
+  return runAsPlayer((playerId) => bet.collectCans(getDb(), playerId, editionId));
+}
+
+export async function setBetsOpenAction(matchId: number, open: boolean): Promise<ActionState> {
+  return run(() => bet.setBetsOpen(getDb(), matchId, open));
 }
 
 // --- Escudos dos times -------------------------------------------------------

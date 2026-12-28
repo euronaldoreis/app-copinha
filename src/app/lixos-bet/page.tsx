@@ -1,0 +1,305 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { BetHeader } from "@/components/BetBrand";
+import { BetGames, CollectButton, type BetGame } from "@/components/BetGames";
+import { BetRules } from "@/components/BetRules";
+import { BetTabs, type BetTab } from "@/components/BetTabs";
+import { BetResult, BetTickets, type Ticket } from "@/components/BetTickets";
+import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
+import type { MatchSide } from "@/components/TeamShield";
+import { CanIcon } from "@/components/icons";
+import { Empty } from "@/components/ui";
+import { getDb } from "@/db";
+import { currentPlayerId, isAdmin } from "@/lib/auth";
+import {
+  START_CANS,
+  allowedPicks,
+  betsOpen,
+  canCollect,
+  magnateLine,
+  magnates,
+  oddsOf,
+  settle,
+  walletOf,
+  type BetPick,
+} from "@/lib/bets";
+import { lastEditionWithBets, listBets } from "@/lib/betServices";
+import { getData } from "@/lib/data";
+import { computeElo } from "@/lib/elo";
+import { plural } from "@/lib/labels";
+import { allEditionViews, type EditionView } from "@/lib/services";
+import { computeRanking } from "@/lib/stats";
+import { tierOf } from "@/lib/tier";
+import { hasScore, playOrder } from "@/lib/tournament";
+
+export const metadata: Metadata = {
+  title: "Lixos Bet",
+  description: "Aposte latinhas nos jogos da Copinha. Brincadeira, sem dinheiro.",
+};
+export const dynamic = "force-dynamic";
+
+/** A edição pedida no link, a que está rolando ou a última que teve apostas. */
+async function pickView(views: EditionView[], asked: unknown) {
+  const playable = views.filter(
+    (v) => v.edition.format !== "manual" && v.edition.status !== "inscricoes",
+  );
+  const wanted = playable.find((v) => String(v.edition.id) === asked);
+  const live = playable.find((v) => v.edition.status === "andamento");
+  if (wanted ?? live) return wanted ?? live!;
+  const last = await lastEditionWithBets(getDb());
+  return playable.find((v) => v.edition.id === last) ?? null;
+}
+
+export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
+  const [data, admin, myId, search] = await Promise.all([
+    getData(),
+    isAdmin(),
+    currentPlayerId(),
+    props.searchParams,
+  ]);
+  const view = await pickView(allEditionViews(data), search.edicao);
+  if (!view)
+    return (
+      <>
+        <BetHeader balance={null} />
+        <Empty>As apostas abrem assim que a tabela da próxima copinha for sorteada.</Empty>
+      </>
+    );
+
+  const { edition, entries, matches } = view;
+  const { bets, handouts } = await listBets(getDb(), edition.id);
+  const live = edition.status === "andamento";
+  // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+  const now = Date.now();
+  const entryById = new Map(entries.map((e) => [e.id, e]));
+  const settled = settle(bets, matches);
+  const mine = settled.filter((s) => s.bet.playerId === myId);
+  const wallet =
+    myId != null ? walletOf(mine, handouts.filter((h) => h.playerId === myId)) : null;
+  const myEntry = entries.find((e) => e.playerId === myId)?.id ?? null;
+
+  const order = playOrder(edition.format, matches);
+  const numbers = new Map(order.map((p) => [p.match.id, p.number]));
+  const elo = computeElo(data);
+  const side = (entryId: number): MatchSide => {
+    const e = entryById.get(entryId)!;
+    return {
+      playerId: e.playerId,
+      name: e.player.name,
+      team: edition.useTeams ? (e.team?.name ?? null) : null,
+      photoUrl: e.player.photoUrl,
+      avatar: e.player.avatar,
+    };
+  };
+  const games: BetGame[] = order
+    .filter(({ match: m }) => !hasScore(m) && m.homeEntryId != null && m.awayEntryId != null)
+    .map(({ match: m, number, label }, queue) => {
+      const home = side(m.homeEntryId!);
+      const away = side(m.awayEntryId!);
+      const knockout = m.stage !== "grupo";
+      const placed = settled.filter((s) => s.bet.matchId === m.id && s.status === "aberta");
+      const own = placed.find((s) => s.bet.playerId === myId)?.bet;
+      return {
+        matchId: m.id,
+        number,
+        label,
+        queue,
+        home,
+        away,
+        odds: oddsOf(elo.chance(home.playerId, away.playerId, knockout), knockout),
+        open: betsOpen(m, edition.status, now),
+        closeAt: m.betsCloseAt,
+        count: placed.length,
+        total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
+        mine: own
+          ? { id: own.id, pick: own.pick as BetPick, stake: own.stake, odds: own.odds }
+          : null,
+        allowed: allowedPicks(m, myEntry),
+        myGame: myEntry != null && (m.homeEntryId === myEntry || m.awayEntryId === myEntry),
+      };
+    });
+
+  const matchById = new Map(matches.map((m) => [m.id, m]));
+  const tickets: Ticket[] = mine
+    .map(({ bet, status }) => {
+      const m = bet.matchId != null ? matchById.get(bet.matchId) : undefined;
+      const home = entryById.get(bet.homeEntryId)?.player;
+      const away = entryById.get(bet.awayEntryId)?.player;
+      const pick = bet.pick === "home" ? home : bet.pick === "away" ? away : null;
+      const rival = bet.pick === "home" ? away : home;
+      const number = m && numbers.get(m.id);
+      // placar do lado de quem ele apostou: "2 x 1" é o apostado na frente
+      const versus = (h: number | null, a: number | null) =>
+        bet.pick === "away" ? `${a} x ${h}` : `${h} x ${a}`;
+      const pens = m?.homePens != null ? ` (${versus(m.homePens, m.awayPens)} nos pênaltis)` : "";
+      return {
+        id: bet.id,
+        status,
+        pick: pick ? { name: pick.name, photoUrl: pick.photoUrl, avatar: pick.avatar } : null,
+        about: [
+          number ? `Jogo ${number}` : "",
+          pick ? `contra ${rival?.name ?? "?"}` : `${home?.name ?? "?"} x ${away?.name ?? "?"}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        score:
+          m && hasScore(m) && status !== "devolvida"
+            ? `${versus(m.homeScore, m.awayScore)}${pens}`
+            : null,
+        stake: bet.stake,
+        odds: bet.odds,
+      };
+    })
+    .sort((a, b) => Number(b.status === "aberta") - Number(a.status === "aberta") || b.id - a.id);
+
+  const playerById = new Map(data.players.map((p) => [p.id, p]));
+  const tiers = new Map(
+    computeRanking(data).map((r) => [r.player.id, tierOf(r.bestResult, r.titles)]),
+  );
+  const rows = magnates(settled, handouts);
+  const pickName = (bet: (typeof bets)[number]) =>
+    bet.pick === "draw"
+      ? null
+      : (entryById.get(bet.pick === "home" ? bet.homeEntryId : bet.awayEntryId)?.player.name ??
+        null);
+  const openCount = tickets.filter((t) => t.status === "aberta").length;
+
+  const tabs: BetTab[] = [];
+  if (live)
+    tabs.push({
+      id: "jogos",
+      label: "Jogos",
+      content: (
+        <section>
+          <div className="bet-heading">
+            <h2>Próximos jogos</h2>
+            <BetRules />
+          </div>
+          {games.length > 0 ? (
+            <BetGames
+              games={games}
+              editionId={edition.id}
+              balance={wallet?.balance ?? null}
+              canCollect={wallet != null && canCollect(wallet)}
+              admin={admin}
+            />
+          ) : (
+            <Empty>O próximo confronto ainda não está definido.</Empty>
+          )}
+        </section>
+      ),
+    });
+  if (myId != null)
+    tabs.push({
+      id: "bilhetes",
+      label: "Bilhetes",
+      count: openCount,
+      content: (
+        <section>
+          <div className="bet-heading">
+            <h2>Seus bilhetes</h2>
+          </div>
+          {tickets.length > 0 ? (
+            <BetTickets tickets={tickets} />
+          ) : (
+            <Empty>
+              {live
+                ? "Você ainda não apostou. Toque numa cotação em Jogos."
+                : "Você não apostou nesta copinha."}
+            </Empty>
+          )}
+        </section>
+      ),
+    });
+  const ranking: BetTab = {
+    id: "magnatas",
+    label: "Magnatas",
+    content: (
+      <section>
+        <div className="bet-heading">
+          <h2>Magnatas do lixo</h2>
+          <span>{edition.name}</span>
+        </div>
+        {rows.length > 0 ? (
+          <div className="lb-list bet-rank">
+            {rows.map((r, i) => {
+              const p = playerById.get(r.playerId);
+              if (!p) return null;
+              return (
+                <LeaderRow
+                  key={r.playerId}
+                  index={i}
+                  place={r.place}
+                  href={`/jogadores/${r.playerId}`}
+                  me={r.playerId === myId}
+                  media={
+                    <PlayerMedia
+                      name={p.name}
+                      photoUrl={p.photoUrl}
+                      avatar={p.avatar}
+                      tier={tiers.get(p.id) ?? ""}
+                    />
+                  }
+                  name={p.name}
+                  sub={magnateLine(r, pickName)}
+                  value={
+                    <span className="num flex items-center gap-1.5">
+                      <CanIcon width={15} height={19} />
+                      {r.total}
+                    </span>
+                  }
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <Empty>Ninguém apostou ainda. Todo mundo começa com {START_CANS} latinhas.</Empty>
+        )}
+        {rows.some((r) => r.staked > 0) && (
+          <p className="mt-4 text-center text-body text-muted">
+            O total conta também as latinhas em jogo.
+          </p>
+        )}
+      </section>
+    ),
+  };
+  // Com a copinha encerrada, o que interessa é quem ficou com mais latinhas.
+  if (live) tabs.push(ranking);
+  else tabs.unshift(ranking);
+
+  return (
+    <>
+      <BetHeader balance={wallet?.balance ?? null} />
+      {live && wallet && canCollect(wallet) && (
+        <div className="bet-broke">
+          <p>
+            <b>Foi à falência</b>
+            Suas latinhas acabaram. Cate algumas e volte para o jogo.
+          </p>
+          <CollectButton editionId={edition.id} />
+        </div>
+      )}
+      {live && myId == null && (
+        <p className="bet-guest">
+          {admin ? (
+            <>
+              Você está como organizador. Para apostar também, crie o seu link em{" "}
+              <Link href="/jogadores">Lixos</Link>, no seu perfil, em &quot;Acesso do jogador&quot;.
+            </>
+          ) : (
+            "Para apostar, abra o seu link de jogador. Se não tem, peça ao organizador."
+          )}
+        </p>
+      )}
+      {!live && (
+        <p className="bet-guest">
+          {rows.length > 0
+            ? `A copinha acabou, com ${plural(bets.length, "aposta", "apostas")}. As próximas abrem no sorteio da tabela.`
+            : "Esta copinha já acabou. As próximas apostas abrem no sorteio da tabela."}
+        </p>
+      )}
+      <BetTabs tabs={tabs} live={live} />
+      <BetResult tickets={tickets} storageKey={`lixos-bet:${edition.id}:${myId}`} />
+    </>
+  );
+}

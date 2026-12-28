@@ -7,6 +7,7 @@ import {
   PartyButton,
   type PartyPerson,
 } from "@/components/ChampionParty";
+import { BetBanner } from "@/components/BetBrand";
 import { DrawPanel } from "@/components/DrawPanel";
 import { EntryControls } from "@/components/EntryControls";
 import { EditionHeader } from "@/components/EditionHeader";
@@ -32,6 +33,7 @@ import { TeamShield } from "@/components/TeamShield";
 import { getDb } from "@/db";
 import type { Match } from "@/db/schema";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
+import { editionHasBets, getWallet } from "@/lib/betServices";
 import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
@@ -616,6 +618,13 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
     played === 0 &&
     (await listTeamChoices(getDb(), edition.id)).some((c) => c.kind === "sorteio");
 
+  // Lixos Bet: aberta com a edição rolando; depois, só se alguém apostou.
+  const betting = !manual && edition.status === "andamento";
+  const [wallet, hadBets] = await Promise.all([
+    betting && myId != null ? getWallet(getDb(), edition.id, myId) : null,
+    !manual && edition.status === "encerrada" ? editionHasBets(getDb(), edition.id) : false,
+  ]);
+
   const withoutTeam = entries.filter((e) => e.teamId == null).length;
   const configProblem = setup
     ? validateConfig(configOf(edition), entries.length)
@@ -665,6 +674,16 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
             A TV ainda está na tela do sorteio? Troque por aqui para o modo TV da edição.
           </p>
           <TvSwitch editionId={edition.id} view={edition.tvView} />
+        </div>
+      )}
+
+      {(betting || hadBets) && (
+        <div className={betting ? "-mt-2 mb-2" : "-mt-2 mb-5"}>
+          <BetBanner
+            editionId={edition.id}
+            text={betting ? "Quem ganha o próximo jogo?" : "Veja quem virou magnata do lixo"}
+            balance={wallet?.balance}
+          />
         </div>
       )}
 

@@ -6,8 +6,11 @@ import { ChanceBar } from "@/components/ChanceBar";
 import { ChevronIcon, SwordsIcon } from "@/components/icons";
 import { Empty, PageTitle, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
+import { BetBanner } from "@/components/BetBrand";
+import { getDb } from "@/db";
 import { currentPlayerId } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
+import { getWallet } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { computeElo, type Elo } from "@/lib/elo";
 import { STATUS_LABELS, plural } from "@/lib/labels";
@@ -140,6 +143,9 @@ export default async function HomePage() {
   const open =
     views.find((v) => v.edition.status === "andamento") ??
     views.find((v) => v.edition.status === "inscricoes");
+  const betting = open?.edition.status === "andamento" ? open.edition.id : null;
+  const wallet =
+    betting != null && myId != null ? await getWallet(getDb(), betting, myId) : null;
   const champions = views.flatMap((v) => {
     const entry = v.entries.find((e) => e.result === "campeao");
     return entry ? [{ edition: v.edition, entry }] : [];
@@ -189,6 +195,16 @@ export default async function HomePage() {
       )}
 
       {open && <LiveEdition view={open} elo={computeElo(data)} />}
+
+      {betting != null && (
+        <div className="mt-5">
+          <BetBanner
+            editionId={betting}
+            text="Quem ganha o próximo jogo?"
+            balance={wallet?.balance}
+          />
+        </div>
+      )}
 
       {champions.length > 0 && (
         <Section title="Campeões" reveal>

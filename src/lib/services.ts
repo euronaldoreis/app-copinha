@@ -4,6 +4,8 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
+  betHandouts,
+  bets,
   editions,
   entries,
   matches,
@@ -31,6 +33,7 @@ import {
   searchTeams,
 } from "./apiFootball";
 import catalog from "../../scripts/times.json";
+import { CLOSE_MS, FIRST_CLOSE_MS } from "./bets";
 import { editionTimes, fromLocalInput, toLocalInput } from "./duration";
 import { RESULT_ORDER, resultRank } from "./labels";
 import { PLACE_MAX, isSamePlace, knownPlaces, samePlace } from "./places";
@@ -55,6 +58,7 @@ import {
   normalizeConfig,
   planLateEntry,
   planMatches,
+  playOrder,
   type Stage,
   resolveKnockout,
   validateConfig,
@@ -361,6 +365,9 @@ export async function deletePlayer(db: Db, id: number) {
     throw new UserError(
       "Este jogador já participou de alguma edição e não pode ser excluído.",
     );
+  // Quem só apostou, sem jogar, também leva as apostas embora.
+  await db.delete(bets).where(eq(bets.playerId, id));
+  await db.delete(betHandouts).where(eq(betHandouts.playerId, id));
   await db.delete(playerPhotos).where(eq(playerPhotos.playerId, id));
   await db.delete(players).where(eq(players.id, id));
 }
@@ -1658,6 +1665,7 @@ async function applyPlan(
       .set({ seed: e.seed, groupLabel: e.groupLabel, result: null })
       .where(eq(entries.id, e.id));
   }
+  await clearBets(tx, editionId);
   await tx.delete(matches).where(eq(matches.editionId, editionId));
   if (planned.length) {
     await tx.insert(matches).values(planned.map((m) => ({ ...m, editionId })));
@@ -1667,6 +1675,31 @@ async function applyPlan(
     .set({ status: "andamento", startedAt: new Date().toISOString(), finishedAt: null })
     .where(eq(editions.id, editionId));
   if (gone) await syncEdition(tx, editionId);
+  await scheduleBets(tx, editionId, FIRST_CLOSE_MS);
+}
+
+/** Tabela refeita ou apagada: a Lixos Bet recomeça do zero na edição. */
+async function clearBets(tx: Db, editionId: number) {
+  await tx.delete(bets).where(eq(bets.editionId, editionId));
+  await tx.delete(betHandouts).where(eq(betHandouts.editionId, editionId));
+}
+
+/**
+ * Marca até quando o próximo jogo aceita aposta. Sem `firstGameMs`, só marca se
+ * ele ainda não tinha hora: corrigir um placar antigo não reabre as apostas do
+ * jogo que já está rolando.
+ */
+async function scheduleBets(tx: Db, editionId: number, firstGameMs?: number) {
+  const [edition, rows] = await Promise.all([
+    getEdition(tx, editionId),
+    tx.select().from(matches).where(eq(matches.editionId, editionId)),
+  ]);
+  const next = playOrder(edition.format, rows)
+    .map((p) => p.match)
+    .find((m) => m.homeScore == null && m.homeEntryId != null && m.awayEntryId != null);
+  if (!next || (next.betsCloseAt != null && firstGameMs == null)) return;
+  const closeAt = new Date(Date.now() + (firstGameMs ?? CLOSE_MS)).toISOString();
+  await tx.update(matches).set({ betsCloseAt: closeAt }).where(eq(matches.id, next.id));
 }
 
 /**
@@ -2230,6 +2263,7 @@ export async function setKnockoutSlots(
         awayPens: null,
         playedAt: null,
         walkover: false,
+        betsCloseAt: null,
       };
       if (home)
         Object.assign(change, { homeEntryId: slot.entryId, homeSource: null });
@@ -2291,6 +2325,7 @@ export async function resetEdition(db: Db, editionId: number) {
   const edition = await getEdition(db, editionId);
   if (edition.format === "manual") return;
   await db.transaction(async (tx) => {
+    await clearBets(tx, editionId);
     await tx.delete(matches).where(eq(matches.editionId, editionId));
     await tx
       .update(entries)
@@ -2305,6 +2340,7 @@ export async function resetEdition(db: Db, editionId: number) {
 
 export async function deleteEdition(db: Db, editionId: number) {
   await db.transaction(async (tx) => {
+    await clearBets(tx, editionId);
     await tx.delete(matches).where(eq(matches.editionId, editionId));
     await tx.delete(entries).where(eq(entries.editionId, editionId));
     await tx.delete(editions).where(eq(editions.id, editionId));
@@ -2325,11 +2361,15 @@ export async function syncEdition(db: Db, editionId: number) {
 
   const { changes, matches: resolved } = resolveKnockout(entryRows, matchRows);
   for (const c of changes) {
+    const was = matchRows.find((m) => m.id === c.id);
+    const samePair = was?.homeEntryId === c.homeEntryId && was?.awayEntryId === c.awayEntryId;
     await db
       .update(matches)
       .set({
         homeEntryId: c.homeEntryId,
         awayEntryId: c.awayEntryId,
+        // Confronto novo: as apostas dele começam sem hora para fechar.
+        ...(samePair ? {} : { betsCloseAt: null }),
         ...(c.walkover || c.clearScore
           ? {
               homeScore: c.walkover?.homeScore ?? null,
@@ -2367,6 +2407,7 @@ export async function syncEdition(db: Db, editionId: number) {
       .set({ status, ...(status === "encerrada" ? { finishedAt: finishTime(edition) } : {}) })
       .where(eq(editions.id, editionId));
   }
+  if (status === "andamento") await scheduleBets(db, editionId);
 }
 
 export interface ScoreInput {
@@ -2431,8 +2472,8 @@ export async function withdrawEntry(
         .update(matches)
         .set(
           plan.slot.side === "home"
-            ? { homeEntryId: replacedBy, homeSource: null }
-            : { awayEntryId: replacedBy, awaySource: null },
+            ? { homeEntryId: replacedBy, homeSource: null, betsCloseAt: null }
+            : { awayEntryId: replacedBy, awaySource: null, betsCloseAt: null },
         )
         .where(eq(matches.id, plan.slot.matchId));
     }
@@ -2487,6 +2528,7 @@ export async function undoWithdrawal(db: Db, entryId: number) {
           ...(slot.homeEntryId === replacedBy
             ? { homeEntryId: entryId, homeSource: null }
             : { awayEntryId: entryId, awaySource: null }),
+          betsCloseAt: null,
           homeScore: null,
           awayScore: null,
           homePens: null,

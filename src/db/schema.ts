@@ -171,6 +171,8 @@ export const matches = sqliteTable(
     /** Vitória por W.O.: vale na tabela, mas não nas estatísticas. */
     walkover: integer("walkover", { mode: "boolean" }).notNull().default(false),
     playedAt: text("played_at"),
+    /** Até quando a Lixos Bet aceita aposta neste jogo, em ISO (null = até o placar). */
+    betsCloseAt: text("bets_close_at"),
   },
   (t) => [index("matches_edition_idx").on(t.editionId)],
 );
@@ -198,6 +200,55 @@ export const teamChoices = sqliteTable(
   (t) => [index("team_choices_edition_idx").on(t.editionId)],
 );
 
+/**
+ * Apostas da Lixos Bet, em latinhas (moeda de brincadeira). Só a aposta fica
+ * gravada: se ganhou, perdeu ou foi devolvida sai do jogo (src/lib/bets.ts),
+ * então corrigir um placar refaz os pagamentos sozinho.
+ */
+export const bets = sqliteTable(
+  "bets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    matchId: integer("match_id").references(() => matches.id, { onDelete: "set null" }),
+    /** Quem jogava na hora da aposta: se o confronto mudar, ela é devolvida. */
+    homeEntryId: integer("home_entry_id").notNull(),
+    awayEntryId: integer("away_entry_id").notNull(),
+    /** home | draw | away */
+    pick: text("pick").notNull(),
+    stake: integer("stake").notNull(),
+    /** Cotação da hora da aposta, em centésimos (1,85 = 185). */
+    odds: integer("odds").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("bets_edition_idx").on(t.editionId),
+    uniqueIndex("bets_match_player_idx").on(t.matchId, t.playerId),
+  ],
+);
+
+/** Latinhas que o jogador catou depois de zerar o saldo. */
+export const betHandouts = sqliteTable(
+  "bet_handouts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [index("bet_handouts_edition_idx").on(t.editionId)],
+);
+
 /** Jogador como o site o usa: sem o hash de acesso, que não deve sair do servidor. */
 export type Player = Omit<typeof players.$inferSelect, "accessHash">;
 export type Team = typeof teams.$inferSelect;
@@ -205,3 +256,5 @@ export type Edition = typeof editions.$inferSelect;
 export type Entry = typeof entries.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type TeamChoice = typeof teamChoices.$inferSelect;
+export type Bet = typeof bets.$inferSelect;
+export type BetHandout = typeof betHandouts.$inferSelect;
