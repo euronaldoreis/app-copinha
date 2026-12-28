@@ -113,6 +113,13 @@
       "when": 1798421933250,
       "tag": "0015_local_das_edicoes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798425092900,
+      "tag": "0016_lixos_bet",
+      "breakpoints": true
     }
   ]
 }

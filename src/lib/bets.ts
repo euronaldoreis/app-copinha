@@ -1,0 +1,200 @@
+// Regras da Lixos Bet: apostas de brincadeira, em latinhas. Cotação, situação
+// de cada aposta e saldo saem dos jogos; nada disso fica gravado.
+import type { Bet, BetHandout, Match } from "@/db/schema";
+import { toChance, type Chance } from "./elo";
+
+/** Latinhas com que cada um começa a copinha. */
+export const START_CANS = 100;
+/** Quem zera cata latinha até ficar com este tanto. */
+export const HANDOUT_CANS = 10;
+/** Tempo para apostar no próximo jogo depois do placar anterior (e ao reabrir). */
+export const CLOSE_MS = 2 * 60_000;
+/** O primeiro jogo tem mais folga: a tabela acabou de ser sorteada. */
+export const FIRST_CLOSE_MS = 10 * 60_000;
+/** Zebra: acertou a vitória de quem pagava isto ou mais (25% de chance ou menos). */
+export const UPSET_ODDS = 400;
+
+const MIN_ODDS = 105;
+// Teto baixo: um empate raro não pode decidir o ranking sozinho.
+const MAX_ODDS = 1000;
+
+export type BetPick = "home" | "draw" | "away";
+const PICKS: BetPick[] = ["home", "draw", "away"];
+
+export type BetStatus = "aberta" | "ganhou" | "perdeu" | "devolvida";
+
+/** Cotações em centésimos (1,85 = 185). Sem empate no mata-mata. */
+export interface Odds {
+  home: number;
+  draw: number | null;
+  away: number;
+}
+
+/**
+ * Cotação justa: 50% de chance paga 2,00 e a casa não fica com nada. Sem jogos
+ * para calcular a chance (dois estreantes), os dois valem o mesmo.
+ */
+export function oddsOf(chance: Chance | null, knockout: boolean): Odds {
+  const c = chance ?? toChance(0.5, 0.2, knockout);
+  const price = (pct: number) =>
+    Math.max(MIN_ODDS, Math.min(MAX_ODDS, Math.round(10_000 / Math.max(pct, 1))));
+  return { home: price(c.home), draw: knockout ? null : price(c.draw), away: price(c.away) };
+}
+
+/** 185 -> "1,85" */
+export const formatOdds = (odds: number) => (odds / 100).toFixed(2).replace(".", ",");
+
+/** Quanto volta para quem acerta, já com o que foi apostado. */
+export const payout = (stake: number, odds: number) => Math.round((stake * odds) / 100);
+
+type Game = Pick<
+  Match,
+  | "homeEntryId"
+  | "awayEntryId"
+  | "homeScore"
+  | "awayScore"
+  | "homePens"
+  | "awayPens"
+  | "walkover"
+>;
+
+/** Quem levou o jogo: no mata-mata empatado, quem venceu nos pênaltis. */
+function outcome(m: Game): BetPick | null {
+  if (m.homeScore == null || m.awayScore == null) return null;
+  const diff = m.homeScore - m.awayScore || (m.homePens ?? 0) - (m.awayPens ?? 0);
+  return diff > 0 ? "home" : diff < 0 ? "away" : "draw";
+}
+
+/**
+ * Situação da aposta. As latinhas voltam se o jogo foi refeito, se o confronto
+ * mudou depois da aposta ou se acabou em W.O.
+ */
+export function betStatus(
+  bet: Pick<Bet, "homeEntryId" | "awayEntryId" | "pick">,
+  match: Game | undefined,
+): BetStatus {
+  if (
+    !match ||
+    match.walkover ||
+    match.homeEntryId !== bet.homeEntryId ||
+    match.awayEntryId !== bet.awayEntryId
+  )
+    return "devolvida";
+  const result = outcome(match);
+  if (result == null) return "aberta";
+  return result === bet.pick ? "ganhou" : "perdeu";
+}
+
+/** Aceita aposta agora? */
+export function betsOpen(
+  match: Game & Pick<Match, "betsCloseAt">,
+  editionStatus: string,
+  now: number,
+): boolean {
+  return (
+    editionStatus === "andamento" &&
+    match.homeEntryId != null &&
+    match.awayEntryId != null &&
+    match.homeScore == null &&
+    !match.walkover &&
+    (match.betsCloseAt == null || Date.parse(match.betsCloseAt) > now)
+  );
+}
+
+/** Quem joga só pode apostar na própria vitória. */
+export function allowedPicks(
+  match: Pick<Match, "homeEntryId" | "awayEntryId">,
+  myEntryId: number | null,
+): BetPick[] {
+  if (myEntryId != null && myEntryId === match.homeEntryId) return ["home"];
+  if (myEntryId != null && myEntryId === match.awayEntryId) return ["away"];
+  return PICKS;
+}
+
+export interface Wallet {
+  /** Latinhas livres para apostar. Pode ficar negativo se um placar for corrigido. */
+  balance: number;
+  /** Latinhas em apostas ainda abertas. */
+  staked: number;
+}
+
+export interface Settled {
+  bet: Bet;
+  status: BetStatus;
+}
+
+export function settle(bets: Bet[], matches: Match[]): Settled[] {
+  const byId = new Map(matches.map((m) => [m.id, m]));
+  return bets.map((bet) => ({
+    bet,
+    status: betStatus(bet, bet.matchId != null ? byId.get(bet.matchId) : undefined),
+  }));
+}
+
+/** Saldo de um jogador: `mine` e `handouts` já são só dele, na mesma edição. */
+export function walletOf(mine: Settled[], handouts: Pick<BetHandout, "amount">[]): Wallet {
+  let balance = START_CANS + handouts.reduce((sum, h) => sum + h.amount, 0);
+  let staked = 0;
+  for (const { bet, status } of mine) {
+    if (status === "devolvida") continue;
+    balance -= bet.stake;
+    if (status === "aberta") staked += bet.stake;
+    if (status === "ganhou") balance += payout(bet.stake, bet.odds);
+  }
+  return { balance, staked };
+}
+
+/** Só cata latinha quem não tem nenhuma, nem em jogo. */
+export const canCollect = (w: Wallet) => w.balance <= 0 && w.staked === 0;
+
+export interface Magnate extends Wallet {
+  playerId: number;
+  place: number;
+  /** O que tem mais o que está em jogo: é o que vale no ranking. */
+  total: number;
+  wins: number;
+  settled: number;
+  open: Bet[];
+  /** Maior cotação que acertou numa vitória (empate não é zebra). */
+  bestOdds: number;
+  busts: number;
+}
+
+/** Ranking de latinhas de quem já apostou na edição. */
+export function magnates(settled: Settled[], handouts: BetHandout[]): Magnate[] {
+  const ids = [...new Set([...settled.map((s) => s.bet.playerId), ...handouts.map((h) => h.playerId)])];
+  const rows = ids
+    .map((playerId) => {
+      const mine = settled.filter((s) => s.bet.playerId === playerId);
+      const given = handouts.filter((h) => h.playerId === playerId);
+      const wallet = walletOf(mine, given);
+      const won = mine.filter((s) => s.status === "ganhou");
+      return {
+        ...wallet,
+        playerId,
+        place: 0,
+        total: wallet.balance + wallet.staked,
+        wins: won.length,
+        settled: won.length + mine.filter((s) => s.status === "perdeu").length,
+        open: mine.filter((s) => s.status === "aberta").map((s) => s.bet),
+        bestOdds: Math.max(0, ...won.filter((s) => s.bet.pick !== "draw").map((s) => s.bet.odds)),
+        busts: given.length,
+      };
+    })
+    .sort((a, b) => b.total - a.total || b.wins - a.wins || a.playerId - b.playerId);
+  for (const [i, row] of rows.entries())
+    row.place = i > 0 && rows[i - 1].total === row.total ? rows[i - 1].place : i + 1;
+  return rows;
+}
+
+/** A zoeira embaixo do nome no ranking. `nameOf` diz o nome de quem é a aposta. */
+export function magnateLine(m: Magnate, nameOf: (bet: Bet) => string | null): string {
+  if (m.total <= 0) return "Faliu e está catando latinha";
+  if (m.balance <= 0 && m.open.length === 1) {
+    const name = nameOf(m.open[0]);
+    return name ? `Apostou tudo em ${name}` : "Apostou tudo no empate";
+  }
+  if (m.bestOdds >= UPSET_ODDS) return `Pegou zebra a ${formatOdds(m.bestOdds)}`;
+  if (m.settled > 0) return `Acertou ${m.wins} de ${m.settled}`;
+  return m.open.length === 1 ? "1 aposta em jogo" : `${m.open.length} apostas em jogo`;
+}

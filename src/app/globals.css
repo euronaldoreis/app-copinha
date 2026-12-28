@@ -7922,3 +7922,711 @@ label:has(> input[type="date"]) {
 .late-draw {
   font-size: clamp(10px, min(2.6vw, 1.9vh), 18px);
 }
+
+/* ---------------------------------------------------------------------------
+   Lixos Bet (src/app/lixos-bet): verde e dourado de casa de apostas por cima do
+   azul do app. */
+.bet-logo {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: 33px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow:
+    -2px 0 var(--color-night),
+    2px 0 var(--color-night),
+    0 -2px var(--color-night),
+    0 2px var(--color-night),
+    0 4px var(--color-night);
+}
+.bet-logo b {
+  margin-left: 7px;
+  font-weight: 400;
+  color: var(--color-accent);
+}
+.bet-head,
+.bet-banner {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.12), transparent 45%),
+    repeating-linear-gradient(115deg, rgb(0 0 0 / 0.12) 0 14px, transparent 14px 34px),
+    #12803a;
+}
+.bet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 14px 16px 13px;
+  border-block: 3px solid var(--color-night);
+  box-shadow: 0 3px 0 var(--color-accent);
+}
+.bet-head-sub {
+  text-wrap: balance;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: 0 1.5px 0 rgb(10 26 82 / 0.7);
+}
+.bet-wallet {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px 7px 10px;
+  border-radius: 13px;
+  background: rgb(10 26 82 / 0.86);
+}
+.bet-wallet > span {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--color-muted);
+}
+.bet-wallet b {
+  font-size: 23px;
+  font-weight: 900;
+  color: var(--color-accent);
+}
+
+/* Faixa no Início e na página da edição. */
+.bet-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 12px 12px 15px;
+  border: 2px solid var(--color-accent);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 2px var(--color-night),
+    0 5px 0 1px var(--color-night);
+  transition: transform 120ms;
+}
+.bet-banner:active {
+  transform: translateY(2px);
+}
+.bet-banner .bet-logo {
+  font-size: 24px;
+}
+.bet-banner-text {
+  display: block;
+  margin-top: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: 0 1.5px 0 rgb(10 26 82 / 0.7);
+}
+.bet-banner-cans {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 9px;
+  border-radius: 11px;
+  background: rgb(10 26 82 / 0.86);
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--color-accent);
+}
+
+.bet-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 18px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--color-night);
+}
+.bet-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.bet-tabs [aria-selected="true"] {
+  background: linear-gradient(#ffd95e, #f7a81d);
+  color: #5b3600;
+}
+.bet-tab-count {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #2fa63c;
+  font-size: 12.5px;
+  line-height: 20px;
+  text-align: center;
+  color: #fff;
+}
+.bet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 12px 0 6px;
+}
+.bet-heading h2 {
+  flex-shrink: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+.bet-heading > span {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-faint);
+}
+.bet-link {
+  position: relative;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* Área de toque maior que o texto. */
+.bet-link::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+.bet-link:disabled {
+  opacity: 0.5;
+}
+.bet-guest {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgb(10 26 82 / 0.5);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.bet-guest a {
+  font-weight: 900;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bet-broke {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 14px 14px 18px;
+  border-radius: 14px;
+  background: var(--color-night);
+}
+.bet-broke p {
+  font-size: 14.5px;
+  color: var(--color-muted);
+}
+.bet-broke p b {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--font-pixel);
+  font-size: 21px;
+  font-weight: 400;
+  color: #fff;
+}
+
+/* Jogos */
+.bet-games {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 700px) {
+  .bet-games {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+.bet-game {
+  min-width: 0;
+  padding: 11px 12px 12px;
+  border-radius: 14px;
+  background: #12307e;
+  box-shadow:
+    0 0 0 2px var(--color-night),
+    0 5px 0 1px var(--color-night);
+}
+.bet-game-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--color-faint);
+}
+.bet-game-top > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bet-game-top .is-hot {
+  color: var(--color-accent);
+}
+.bet-game-top .is-closed {
+  color: var(--color-danger);
+}
+.bet-duel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.bet-duel em {
+  font-style: normal;
+  font-weight: 900;
+  color: var(--color-faint);
+}
+.bet-side {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.bet-side.is-right {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.bet-side b {
+  display: block;
+  overflow: hidden;
+  font-size: 15.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bet-side i {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.bet-side.is-right i {
+  flex-direction: row-reverse;
+}
+.bet-odds {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 7px;
+}
+.bet-odds button {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 5px 8px;
+  border-radius: 10px;
+  background: #1f4db4;
+  box-shadow: inset 0 -3px 0 #173b8f;
+}
+.bet-odds button:not(:disabled) {
+  cursor: pointer;
+}
+.bet-odds button:not(:disabled):active {
+  transform: translateY(2px);
+}
+.bet-odds span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+.bet-odds b {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.bet-odds .is-mine {
+  background: linear-gradient(#ffd95e, #f7a81d);
+  box-shadow: inset 0 -3px 0 #d98a0c;
+  color: #5b3600;
+}
+.bet-odds .is-mine span {
+  color: #5b3600;
+}
+.bet-odds .is-off,
+.bet-odds.is-closed button:not(.is-mine) {
+  opacity: 0.45;
+}
+.bet-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.bet-note > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bet-note b {
+  font-weight: 900;
+  color: #fff;
+}
+.bet-admin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 12px;
+  font-size: 13.5px;
+}
+
+/* Bilhete: gaveta embaixo no celular, janela no meio nas telas maiores. */
+.bet-backdrop {
+  align-items: flex-end;
+  padding: 0;
+}
+.bet-slip {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  max-height: 100dvh;
+  padding: 22px 18px calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0;
+  outline: none;
+  background: linear-gradient(#2459c4, #173f9c);
+  box-shadow: 0 -3px 0 var(--color-accent);
+  animation: bet-slip-up 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes bet-slip-up {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+@media (min-width: 640px) {
+  .bet-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+  .bet-slip {
+    max-width: 440px;
+    padding: 24px 22px;
+    border-radius: 20px;
+    box-shadow:
+      0 0 0 3px var(--color-accent),
+      0 0 0 6px var(--color-night);
+  }
+}
+.bet-slip-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-right: 46px;
+}
+.bet-slip-pick i {
+  display: block;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-style: normal;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+.bet-slip-pick b {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-pixel);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.bet-slip-odd {
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--color-accent);
+}
+.bet-slip-close {
+  position: absolute;
+  top: 24px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.bet-slip-label,
+.bet-slip-back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 900;
+}
+.bet-slip-label {
+  margin: 18px 0 9px;
+}
+.bet-slip-label span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.bet-slip-back {
+  margin: 14px 0 16px;
+}
+.bet-slip-back b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--color-accent);
+}
+.bet-slip-empty {
+  margin: 18px 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.bet-chips {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.bet-chips button {
+  height: 48px;
+  border-radius: 11px;
+  background: #0f2466;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.bet-chips [aria-pressed="true"] {
+  background: linear-gradient(#ffd95e, #f7a81d);
+  box-shadow: inset 0 -3px 0 #d98a0c;
+  color: #5b3600;
+}
+.bet-chips button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Bilhetes */
+.bet-tickets {
+  display: grid;
+  gap: 9px;
+}
+.bet-ticket {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 13px 10px 11px;
+  border-radius: 13px;
+  background: #12307e;
+}
+.bet-ticket b {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bet-ticket i {
+  display: block;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+.bet-ticket i .num {
+  white-space: nowrap;
+}
+.bet-ticket-draw {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--color-night);
+  font-size: 26px;
+  font-weight: 900;
+}
+.bet-ticket-end {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.bet-ticket-end b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 19px;
+}
+.bet-ticket-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--color-night);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--color-muted);
+}
+.bet-ticket.is-ganhou {
+  background: #14713a;
+}
+.bet-ticket.is-ganhou .bet-ticket-tag {
+  background: var(--color-accent);
+  color: #5b3600;
+}
+.bet-ticket.is-ganhou .bet-ticket-end b {
+  color: #ffe08a;
+}
+.bet-ticket.is-perdeu {
+  background: rgb(10 26 82 / 0.55);
+}
+.bet-ticket.is-perdeu .bet-ticket-end b {
+  color: var(--color-danger);
+}
+
+/* Magnatas: a zoeira pode ocupar duas linhas, e em tela estreita o nome tem prioridade. */
+.bet-rank .lb-row .text-body {
+  white-space: normal;
+}
+@media (max-width: 360px) {
+  .bet-rank .lb-value svg {
+    display: none;
+  }
+}
+
+/* Resultado da aposta */
+.bet-result {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  padding: 26px 20px 22px;
+  overflow: hidden;
+  border: 3px solid #8fb8ff;
+  border-radius: 18px;
+  outline: none;
+  background: linear-gradient(#2f6ad8, #1a44a3);
+  box-shadow:
+    0 0 0 3px var(--color-night),
+    0 8px 0 3px var(--color-night);
+  text-align: center;
+  animation: bet-result-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+.bet-result.is-win {
+  border-color: var(--color-accent);
+  background: radial-gradient(circle at 50% 28%, #4fd06f, #12803a 72%);
+}
+@keyframes bet-result-in {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+.bet-result > :not(.bet-rain) {
+  position: relative;
+}
+.bet-result h2 {
+  font-family: var(--font-pixel);
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1.1;
+  text-shadow: 0 3px 0 var(--color-night);
+}
+.bet-result-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 12px 0 10px;
+  font-size: 58px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffe08a;
+  text-shadow: 0 4px 0 var(--color-night);
+}
+.bet-result:not(.is-win) .bet-result-value {
+  color: #fff;
+}
+.bet-result-text {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+/* Chuva de latinhas no bilhete premiado: só transform e opacidade. */
+.bet-rain {
+  position: absolute;
+  inset: 0;
+}
+.bet-rain svg {
+  position: absolute;
+  top: -30px;
+  opacity: 0;
+  animation: bet-rain 1.7s cubic-bezier(0.4, 0.1, 0.8, 0.7) 2;
+}
+@keyframes bet-rain {
+  0% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 0.6;
+  }
+  80% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateY(380px) rotate(300deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bet-slip,
+  .bet-result {
+    animation: none;
+  }
+  .bet-rain {
+    display: none;
+  }
+}

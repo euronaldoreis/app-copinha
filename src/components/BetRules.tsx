@@ -1,0 +1,90 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
+import { CLOSE_MS, FIRST_CLOSE_MS, HANDOUT_CANS, START_CANS } from "@/lib/bets";
+import { useDialog } from "./betHooks";
+import { CanIcon } from "./icons";
+
+const minutes = (ms: number) => ms / 60_000;
+
+/** "Como funciona": abre as regras da Lixos Bet, na janela padrão do app. */
+export function BetRules() {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button type="button" className="bet-link" onClick={() => setOpen(true)}>
+        Como funciona
+      </button>
+      {open && <RulesDialog close={close} />}
+    </>
+  );
+}
+
+function RulesDialog({ close }: { close: () => void }) {
+  const ref = useDialog(close);
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div
+        ref={ref}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bet-rules-title"
+        className="score-window chance-window outline-none"
+      >
+        <button type="button" className="score-close" aria-label="Fechar" onClick={close}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+          </svg>
+        </button>
+        <h2 id="bet-rules-title" className="flex items-center justify-center gap-2 text-title">
+          <CanIcon width={26} height={32} />
+          Lixos Bet
+        </h2>
+        <p className="mt-2 text-center text-[15px] font-bold text-accent">
+          Só vale latinha, nunca dinheiro
+        </p>
+        <div className="chance-scroll" tabIndex={-1}>
+          <ul className="chance-steps">
+            <li>
+              <b>Latinhas</b>
+              Todo mundo começa a copinha com {START_CANS}. Quem fica sem nenhuma cata{" "}
+              {HANDOUT_CANS} e volta para o jogo.
+            </li>
+            <li>
+              <b>Cotação</b>
+              Sai da previsão do app: 50% de chance paga 2,00, e zebra paga mais. Vale a da hora em
+              que você apostou.
+            </li>
+            <li>
+              <b>Quando fecha</b>
+              {minutes(CLOSE_MS)} minutos depois do placar do jogo anterior. No primeiro jogo,{" "}
+              {minutes(FIRST_CLOSE_MS)} minutos depois do sorteio. Até lá dá para trocar ou desfazer.
+            </li>
+            <li>
+              <b>Seu próprio jogo</b>
+              Só dá para apostar em você mesmo.
+            </li>
+            <li>
+              <b>Mata-mata</b>
+              Não tem empate: vale quem passar, até nos pênaltis.
+            </li>
+            <li>
+              <b>Latinhas de volta</b>
+              Se der W.O. ou o confronto mudar, a aposta é devolvida. Se um placar for corrigido, os
+              pagamentos são refeitos.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
