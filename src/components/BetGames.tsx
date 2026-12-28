@@ -1,20 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
-import {
-  cancelBetAction,
-  collectCansAction,
-  placeBetAction,
-  setBetsOpenAction,
-  type ActionState,
-} from "@/app/actions";
-import { HANDOUT_CANS, formatOdds, payout, type BetPick, type Odds } from "@/lib/bets";
+import { cancelBetAction, placeBetAction, setBetsOpenAction } from "@/app/actions";
+import { formatOdds, payout, type BetPick, type Odds } from "@/lib/bets";
 import { plural } from "@/lib/labels";
 import { Avatar } from "./Avatar";
-import { useDialog, useNow } from "./betHooks";
-import { CanIcon, ClockIcon } from "./icons";
+import { BetClock, isStillOpen, useNow } from "./betHooks";
+import { BetSlip } from "./BetSlip";
+import { CanIcon } from "./icons";
 import { TeamShield, type MatchSide } from "./TeamShield";
 
 export interface BetGame {
@@ -37,13 +30,11 @@ export interface BetGame {
   myGame: boolean;
 }
 
-const cans = (n: number) => plural(n, "latinha", "latinhas");
 const nameOf = (g: BetGame, pick: BetPick) =>
   pick === "draw" ? "Empate" : pick === "home" ? g.home.name : g.away.name;
 
 /** Quantos jogos aparecem antes do "Mostrar todos". */
 const FIRST = 5;
-const CHIPS = [5, 10, 25, 50];
 const QUEUE = ["Agora", "Próximo", "Em seguida"];
 
 export function BetGames({
@@ -64,8 +55,7 @@ export function BetGames({
   const [slip, setSlip] = useState<{ matchId: number; pick: BetPick } | null>(null);
   const close = useCallback(() => setSlip(null), []);
   const now = useNow();
-  const isOpen = (g: BetGame) =>
-    g.closeAt == null || now == null ? g.open : Date.parse(g.closeAt) > now;
+  const isOpen = (g: BetGame) => isStillOpen(g.open, g.closeAt, now);
   const shown = all ? games : games.slice(0, FIRST);
   const current = slip && games.find((g) => g.matchId === slip.matchId);
 
@@ -92,12 +82,23 @@ export function BetGames({
       {current && slip && balance != null && (
         <BetSlip
           key={`${slip.matchId}:${slip.pick}`}
-          game={current}
-          pick={slip.pick}
-          open={isOpen(current)}
+          kicker={
+            slip.pick === "draw"
+              ? `Jogo ${current.number} · ${current.home.name} x ${current.away.name}`
+              : `Jogo ${current.number} · ${current.odds.draw == null ? "passa" : "vence"}`
+          }
+          name={nameOf(current, slip.pick)}
+          side={slip.pick === "draw" ? null : current[slip.pick]}
+          odds={current.odds[slip.pick]!}
+          closed={isOpen(current) ? null : "As apostas deste jogo já fecharam."}
+          mine={current.mine}
           balance={balance}
           editionId={editionId}
           canCollect={canCollect}
+          place={(stake, odds) =>
+            placeBetAction({ matchId: slip.matchId, pick: slip.pick, stake, odds })
+          }
+          cancel={cancelBetAction}
           close={close}
         />
       )}
@@ -105,20 +106,9 @@ export function BetGames({
   );
 }
 
-function countdown(ms: number) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 function GameStatus({ game, open, now }: { game: BetGame; open: boolean; now: number | null }) {
   if (!open) return <span className="is-closed">Apostas fechadas</span>;
-  if (game.closeAt)
-    return (
-      <span className="is-hot" role="timer">
-        <ClockIcon width={13} height={13} />
-        {now == null ? "Fecha já" : `Fecha em ${countdown(Date.parse(game.closeAt) - now)}`}
-      </span>
-    );
+  if (game.closeAt) return <BetClock closeAt={game.closeAt} now={now} />;
   return <span>{QUEUE[game.queue] ?? game.label}</span>;
 }
 
@@ -237,182 +227,5 @@ function AdminSwitch({ matchId, open }: { matchId: number; open: boolean }) {
         </span>
       )}
     </p>
-  );
-}
-
-/** Botão de quem zerou: cata latinhas e volta ao jogo. */
-export function CollectButton({ editionId, onDone }: { editionId: number; onDone?: () => void }) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        className="btn btn-primary w-full"
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const state = await collectCansAction(editionId);
-            if (state?.error) setError(state.error);
-            else onDone?.();
-          })
-        }
-      >
-        Catar {HANDOUT_CANS} latinhas
-      </button>
-      {error && (
-        <p role="alert" className="mt-2 text-center text-body text-danger">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
-/** Bilhete: quantas latinhas apostar e quanto volta. */
-function BetSlip({
-  game,
-  pick,
-  open,
-  balance,
-  editionId,
-  canCollect,
-  close,
-}: {
-  game: BetGame;
-  pick: BetPick;
-  open: boolean;
-  balance: number;
-  editionId: number;
-  canCollect: boolean;
-  close: () => void;
-}) {
-  const router = useRouter();
-  const ref = useDialog(close);
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const { mine } = game;
-  // Trocar a aposta deste jogo libera as latinhas dela.
-  const available = Math.max(0, balance + (mine?.stake ?? 0));
-  const [choice, setChoice] = useState<number | "tudo">(() => {
-    if (mine) return CHIPS.includes(mine.stake) ? mine.stake : "tudo";
-    return available >= 10 ? 10 : available >= 5 ? 5 : "tudo";
-  });
-  const stake = choice === "tudo" ? available : Math.min(choice, available);
-  const odds = game.odds[pick]!;
-  const side = pick === "home" ? game.home : pick === "away" ? game.away : null;
-
-  const send = (action: () => Promise<ActionState>) =>
-    start(async () => {
-      const state = await action();
-      if (state?.error) {
-        setError(state.error);
-        router.refresh(); // a cotação ou o fechamento podem ter mudado
-      } else close();
-    });
-
-  return createPortal(
-    <div
-      className="modal-backdrop bet-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !pending) close();
-      }}
-    >
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Aposta: ${nameOf(game, pick)}`}
-        className="bet-slip"
-      >
-        <button type="button" className="bet-slip-close" aria-label="Fechar" onClick={close}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-        </button>
-        <div className="bet-slip-pick">
-          {side && <Avatar name={side.name} photoUrl={side.photoUrl} avatar={side.avatar} size={46} />}
-          <span className="min-w-0 flex-1">
-            <i>
-              Jogo {game.number} · {side ? (game.odds.draw == null ? "passa" : "vence") : `${game.home.name} x ${game.away.name}`}
-            </i>
-            <b>{nameOf(game, pick)}</b>
-          </span>
-          <span className="num bet-slip-odd">{formatOdds(odds)}</span>
-        </div>
-
-        {!open ? (
-          <p className="bet-slip-empty">As apostas deste jogo já fecharam.</p>
-        ) : available === 0 ? (
-          <>
-            <p className="bet-slip-empty">
-              {canCollect
-                ? "Suas latinhas acabaram. Cate algumas e volte para o jogo."
-                : "Suas latinhas estão todas em jogo. Espere um resultado ou desfaça uma aposta."}
-            </p>
-            {canCollect && <CollectButton editionId={editionId} onDone={() => setChoice(10)} />}
-          </>
-        ) : (
-          <>
-            <p className="bet-slip-label">
-              Quantas latinhas?
-              <span>
-                Você tem <b className="num">{available}</b>
-              </span>
-            </p>
-            <div className="bet-chips">
-              {[...CHIPS, "tudo" as const].map((c) => (
-                <button
-                  key={`${c}:${choice === c}`}
-                  type="button"
-                  className="num"
-                  aria-pressed={choice === c}
-                  aria-label={c === "tudo" ? `Tudo: ${cans(available)}` : cans(c)}
-                  disabled={c !== "tudo" && c > available}
-                  onClick={() => {
-                    setChoice(c);
-                    setError(null);
-                  }}
-                >
-                  {c === "tudo" ? "Tudo" : c}
-                </button>
-              ))}
-            </div>
-            <p className="bet-slip-back">
-              Se der certo, volta
-              <b className="num">
-                <CanIcon width={20} height={25} />
-                {payout(stake, odds)}
-              </b>
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary w-full"
-              disabled={pending || stake < 1}
-              onClick={() => send(() => placeBetAction({ matchId: game.matchId, pick, stake, odds }))}
-            >
-              {mine ? `Trocar para ${cans(stake)}` : `Apostar ${cans(stake)}`}
-            </button>
-            {mine && (
-              <button
-                type="button"
-                className="bet-link mx-auto mt-3 block"
-                disabled={pending}
-                onClick={() => send(() => cancelBetAction(mine.id))}
-              >
-                Desfazer aposta
-              </button>
-            )}
-          </>
-        )}
-        {error && (
-          <p role="alert" className="mt-3 text-center text-body font-bold text-danger">
-            {error}
-          </p>
-        )}
-      </div>
-    </div>,
-    document.body,
   );
 }

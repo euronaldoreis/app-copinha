@@ -7,11 +7,15 @@ import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvMatchIntro, type IntroMatch, type IntroSide } from "@/components/TvMatchIntro";
 import { Elapsed } from "@/components/Elapsed";
+import { TvBetBar } from "@/components/TvBetBar";
 import { TvShell } from "@/components/TvShell";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
 import type { CSSProperties } from "react";
+import { getDb } from "@/db";
 import type { Match } from "@/db/schema";
+import { betsOpen, oddsOf, settle } from "@/lib/bets";
+import { listBets } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { editionTimes, formatDuration, formatTime } from "@/lib/duration";
 import { computeElo } from "@/lib/elo";
@@ -165,7 +169,7 @@ export default async function EditionTvPage(
       s.match.awayEntryId != null,
   );
   const current = ready[0];
-  const upcoming = ready.slice(1, 4);
+  const upcoming = ready.slice(1, 3);
   // ainda sem os dois lados (ex.: final esperando a semifinal)
   const waiting = seq.filter(
     (s) => !hasScore(s.match) && !ready.includes(s),
@@ -208,6 +212,29 @@ export default async function EditionTvPage(
   const chance =
     now &&
     elo.chance(now.home.playerId, now.away.playerId, current.match.stage !== "grupo");
+
+  // Lixos Bet: a cotação e o movimento do jogo da vez.
+  let betting: Parameters<typeof TvBetBar>[0] | null = null;
+  if (now && edition.status === "andamento") {
+    const knockoutGame = current.match.stage !== "grupo";
+    const odds = oddsOf(chance, knockoutGame);
+    const { bets } = await listBets(getDb(), edition.id);
+    const placed = settle(bets, matches, entries).filter(
+      (s) => s.bet.matchId === current.match.id && s.status === "aberta",
+    );
+    betting = {
+      prices: [
+        { name: now.home.player.name, odds: odds.home },
+        ...(odds.draw != null ? [{ name: "Empate", odds: odds.draw }] : []),
+        { name: now.away.player.name, odds: odds.away },
+      ],
+      count: placed.length,
+      total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
+      // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+      open: betsOpen(current.match, edition.status, Date.now()),
+      closeAt: current.match.betsCloseAt,
+    };
+  }
 
   const champion = entries.find((e) => e.result === "campeao");
   const vice = entries.find((e) => e.result === "vice");
@@ -430,6 +457,8 @@ export default async function EditionTvPage(
                 </p>
               </section>
             )}
+
+            {betting && current && <TvBetBar key={`bet:${current.match.id}`} {...betting} />}
 
             <div className="edition-tv-lists">
               {last && (
