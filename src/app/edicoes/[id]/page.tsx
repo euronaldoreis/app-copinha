@@ -9,6 +9,7 @@ import {
 } from "@/components/ChampionParty";
 import { DrawPanel } from "@/components/DrawPanel";
 import { EntryControls } from "@/components/EntryControls";
+import { EditionDuration } from "@/components/EditionDuration";
 import { TvSwitch } from "@/components/TvSwitch";
 import { DrawReplayButton, StartPanel } from "@/components/GroupDraw";
 import { Tabs, type TabItem } from "@/components/Tabs";
@@ -693,6 +694,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
       />
 
       <Podium view={view} />
+      <EditionDuration edition={edition} />
 
       {!manual && !setup && (
         <Tournament

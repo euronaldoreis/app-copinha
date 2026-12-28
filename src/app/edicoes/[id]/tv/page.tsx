@@ -6,12 +6,14 @@ import { LeftStamp } from "@/components/LeftStamp";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvMatchIntro, type IntroMatch, type IntroSide } from "@/components/TvMatchIntro";
+import { Elapsed } from "@/components/Elapsed";
 import { TvShell } from "@/components/TvShell";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
 import type { CSSProperties } from "react";
 import type { Match } from "@/db/schema";
 import { getData } from "@/lib/data";
+import { editionTimes, formatDuration, formatTime } from "@/lib/duration";
 import { computeElo } from "@/lib/elo";
 import { sourceLabel } from "@/lib/labels";
 import { introFact, introPhase } from "@/lib/matchIntro";
@@ -323,12 +325,18 @@ export default async function EditionTvPage(
   );
   const knockoutHeading = <h2 className="edition-tv-heading">Mata-mata</h2>;
 
+  const times = editionTimes(edition);
   const kicker =
-    edition.status === "inscricoes"
-      ? "Em breve"
-      : finished
-        ? "Fim de jogo"
-        : `Ao vivo · ${played.length} de ${seq.length} jogos`;
+    edition.status === "inscricoes" ? (
+      "Em breve"
+    ) : finished ? (
+      "Fim de jogo"
+    ) : (
+      <>
+        {`Ao vivo · ${played.length} de ${seq.length} jogos`}
+        {times.start && <Elapsed since={times.start} prefix=" · " />}
+      </>
+    );
 
   return (
     <TvShell
@@ -363,6 +371,11 @@ export default async function EditionTvPage(
                 {vice && (
                   <p className="edition-tv-vice">
                     Vice: <b>{vice.player.name}</b>
+                  </p>
+                )}
+                {times.start && times.end && times.ms != null && (
+                  <p className="edition-tv-vice">
+                    {`Durou ${formatDuration(times.ms)}, das ${formatTime(times.start)} às ${formatTime(times.end)}`}
                   </p>
                 )}
               </section>

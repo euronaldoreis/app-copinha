@@ -6,6 +6,7 @@ import { PlusIcon } from "@/components/icons";
 import { Empty, PageTitle } from "@/components/ui";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
+import { editionTimes, formatDuration } from "@/lib/duration";
 import { FORMAT_LABELS, STATUS_LABELS, formatDate, plural } from "@/lib/labels";
 import { allEditionViews } from "@/lib/services";
 import type { Format } from "@/lib/tournament";
@@ -44,8 +45,10 @@ export default async function EditionsPage() {
             const progress = matches.length
               ? Math.round((played / matches.length) * 100)
               : 0;
+            const { ms: duration } = editionTimes(edition);
             const meta = [
               formatDate(edition.playedOn),
+              duration != null ? `Durou ${formatDuration(duration)}` : "",
               edition.game,
               FORMAT_LABELS[edition.format as Format],
               plural(entries.length, "participante", "participantes"),

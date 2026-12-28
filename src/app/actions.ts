@@ -228,6 +228,8 @@ export async function updateEditionAction(_prev: ActionState, fd: FormData) {
       game: fd.get("game"),
       playedOn: fd.get("playedOn"),
       notes: fd.get("notes"),
+      startedAt: fd.get("startedAt"),
+      finishedAt: fd.get("finishedAt"),
       useTeams: fd.get("useTeams") === "on",
       config: configFrom(fd),
     }),
