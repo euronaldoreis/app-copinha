@@ -31,6 +31,7 @@ import {
   searchTeams,
 } from "./apiFootball";
 import catalog from "../../scripts/times.json";
+import { editionTimes, fromLocalInput, toLocalInput } from "./duration";
 import { RESULT_ORDER, resultRank } from "./labels";
 import {
   BANS_PER_PLAYER,
@@ -396,6 +397,9 @@ export interface EditionInput {
   game: unknown;
   playedOn: unknown;
   notes?: unknown;
+  /** Data e hora de Manaus (AAAA-MM-DDTHH:MM); sem informar, ficam como estão. */
+  startedAt?: unknown;
+  finishedAt?: unknown;
   /** Falso = torneio só com os jogadores. Sem informar, usa times. */
   useTeams?: unknown;
   config: FormatConfig;
@@ -420,6 +424,62 @@ function parseEditionMeta(input: EditionInput) {
     notes: clean(input.notes, 500) || null,
     useTeams: input.useTeams === undefined ? true : Boolean(input.useTeams),
   };
+}
+
+/** Início e fim corrigidos à mão; o que não veio no formulário não muda. */
+function parseEditionTimes(edition: Edition, input: EditionInput) {
+  const parse = (value: unknown, current: string | null) => {
+    if (value == null) return current;
+    const text = String(value).trim();
+    if (!text) return null;
+    // sem mudança no campo (que só vai até os minutos), mantém os segundos
+    if (text === toLocalInput(current)) return current;
+    const iso = fromLocalInput(text);
+    if (!iso) throw new UserError("Data ou horário inválido.");
+    return iso;
+  };
+  const startedAt = parse(input.startedAt, edition.startedAt);
+  const finishedAt = parse(input.finishedAt, edition.finishedAt);
+  const { start, end } = editionTimes({ status: edition.status, startedAt, finishedAt });
+  if (start && end && end < start)
+    throw new UserError("O fim da copinha precisa ser depois do início.");
+  return { startedAt, finishedAt };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+/** Tabela gerada muito antes: a copinha começa de verdade no primeiro placar. */
+const EARLY_DRAW_MS = 3 * HOUR_MS;
+/** Placar corrigido em outro dia: a copinha não terminou de novo. */
+const LATE_FIX_MS = 12 * HOUR_MS;
+
+/** Fim da edição ao encerrar agora, preservando o de antes numa correção tardia. */
+function finishTime(edition: Edition) {
+  const now = new Date();
+  const before = edition.finishedAt;
+  return before && now.getTime() - Date.parse(before) > LATE_FIX_MS ? before : now.toISOString();
+}
+
+/** Ajusta o início no primeiro placar, se a tabela saiu muito antes dele. */
+async function settleStart(tx: Db, editionId: number) {
+  const [scored] = await tx
+    .select({ id: matches.id })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.editionId, editionId),
+        isNotNull(matches.homeScore),
+        eq(matches.walkover, false),
+      ),
+    )
+    .limit(1);
+  if (scored) return;
+  const { startedAt } = await getEdition(tx, editionId);
+  const now = new Date();
+  if (startedAt && now.getTime() - Date.parse(startedAt) <= EARLY_DRAW_MS) return;
+  await tx
+    .update(editions)
+    .set({ startedAt: now.toISOString() })
+    .where(eq(editions.id, editionId));
 }
 
 function parseConfig(config: FormatConfig) {
@@ -521,6 +581,7 @@ export async function setTvView(db: Db, editionId: number, view: TvView) {
 export async function updateEdition(db: Db, id: number, input: EditionInput) {
   const edition = await getEdition(db, id);
   const meta = parseEditionMeta(input);
+  const times = parseEditionTimes(edition, input);
   // O formato só pode mudar antes de a tabela ser gerada.
   const canChangeFormat =
     edition.status === "inscricoes" && input.config.format !== "manual";
@@ -533,6 +594,7 @@ export async function updateEdition(db: Db, id: number, input: EditionInput) {
       .update(editions)
       .set({
         ...rest,
+        ...times,
         ...config,
         ...(canChangeTeams
           ? { useTeams, ...(useTeams ? {} : { teamPool: [] }) }
@@ -1570,7 +1632,7 @@ async function applyPlan(
   }
   await tx
     .update(editions)
-    .set({ status: "andamento" })
+    .set({ status: "andamento", startedAt: new Date().toISOString(), finishedAt: null })
     .where(eq(editions.id, editionId));
   if (gone) await syncEdition(tx, editionId);
 }
@@ -2204,7 +2266,7 @@ export async function resetEdition(db: Db, editionId: number) {
       .where(eq(entries.editionId, editionId));
     await tx
       .update(editions)
-      .set({ status: "inscricoes" })
+      .set({ status: "inscricoes", startedAt: null, finishedAt: null })
       .where(eq(editions.id, editionId));
   });
 }
@@ -2268,7 +2330,10 @@ export async function syncEdition(db: Db, editionId: number) {
         ? "encerrada"
         : "andamento";
   if (status !== edition.status) {
-    await db.update(editions).set({ status }).where(eq(editions.id, editionId));
+    await db
+      .update(editions)
+      .set({ status, ...(status === "encerrada" ? { finishedAt: finishTime(edition) } : {}) })
+      .where(eq(editions.id, editionId));
   }
 }
 
@@ -2413,6 +2478,7 @@ export async function saveMatchResult(
   }
 
   await db.transaction(async (tx) => {
+    await settleStart(tx, match.editionId);
     await tx
       .update(matches)
       .set({

@@ -106,6 +106,9 @@ export const editions = sqliteTable("editions", {
   tvView: text("tv_view"),
   /** Sobe a cada pedido do admin; a TV só obedece aos que chegam com ela aberta. */
   tvSeq: integer("tv_seq").notNull().default(0),
+  /** Quando começou (tabela gerada) e terminou (último placar), em ISO. */
+  startedAt: text("started_at"),
+  finishedAt: text("finished_at"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 

@@ -99,6 +99,13 @@
       "when": 1798339238694,
       "tag": "0013_tela_da_tv",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798420357286,
+      "tag": "0014_duracao_das_edicoes",
+      "breakpoints": true
     }
   ]
 }

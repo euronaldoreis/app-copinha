@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "@/db";
 import { entries, matches, players } from "@/db/schema";
 import {
@@ -34,6 +34,7 @@ import {
   editionView,
   loadAll,
   resetEdition,
+  clearMatchResult,
   saveMatchResult,
   setEntryResult,
   setEntryTeam,
@@ -1847,5 +1848,106 @@ describe("escolha dos times numa edição com grupos", () => {
     await setTvView(db, edition.id, "sorteio");
     expect(await tv()).toEqual(["sorteio", 3]);
     await expect(setTvView(db, edition.id, "outra" as never)).rejects.toThrow("Tela inválida");
+  });
+
+  describe("início e fim", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => void vi.useRealTimers());
+    const clock = (iso: string) => vi.setSystemTime(new Date(iso));
+    const times = async (id: number) => {
+      const { startedAt, finishedAt, status } = (await view(id)).edition;
+      return { startedAt, finishedAt, status };
+    };
+    const newEdition = async (number: number) => {
+      const e = await createEdition(db, {
+        ...baseEdition,
+        name: `Copinha ${number}`,
+        number,
+        playerIds: playerIds.slice(0, 4),
+        teamPool: TEAMS,
+      });
+      await drawTeams(db, e.id);
+      return e.id;
+    };
+
+    it("marca o início com a tabela e o fim com o último placar", async () => {
+      const id = await newEdition(80);
+      expect((await times(id)).startedAt).toBeNull();
+      clock("2026-03-14T23:30:00.000Z");
+      await startEdition(db, id);
+      clock("2026-03-15T03:52:00.000Z");
+      // passou de 3 h entre a tabela e o primeiro placar: começa no placar
+      await playEverything(id);
+      expect(await times(id)).toEqual({
+        startedAt: "2026-03-15T03:52:00.000Z",
+        finishedAt: "2026-03-15T03:52:00.000Z",
+        status: "encerrada",
+      });
+
+      // desfazer a tabela apaga os dois
+      await resetEdition(db, id);
+      expect(await times(id)).toEqual({ startedAt: null, finishedAt: null, status: "inscricoes" });
+
+      clock("2026-03-14T23:30:00.000Z");
+      await startEdition(db, id);
+      clock("2026-03-14T23:45:00.000Z");
+      const first = (await view(id)).matches.find((m) => m.homeEntryId != null)!;
+      await saveMatchResult(db, first.id, { homeScore: 2, awayScore: 0 });
+      clock("2026-03-15T03:52:00.000Z");
+      await playEverything(id);
+      expect(await times(id)).toMatchObject({
+        startedAt: "2026-03-14T23:30:00.000Z",
+        finishedAt: "2026-03-15T03:52:00.000Z",
+      });
+    });
+
+    it("corrigir a final: na mesma noite muda o fim; em outro dia, não", async () => {
+      const id = await newEdition(81);
+      clock("2026-03-14T23:30:00.000Z");
+      await startEdition(db, id);
+      clock("2026-03-15T01:00:00.000Z");
+      await playEverything(id);
+      const final = async () => {
+        const ms = (await view(id)).matches.filter((m) => m.stage === "mata");
+        return ms.sort((a, b) => b.round - a.round)[0];
+      };
+      const replay = async () => {
+        await clearMatchResult(db, (await final()).id);
+        expect((await times(id)).status).toBe("andamento");
+        await saveMatchResult(db, (await final()).id, { homeScore: 3, awayScore: 1 });
+        return (await times(id)).finishedAt;
+      };
+      clock("2026-03-15T01:20:00.000Z");
+      expect(await replay()).toBe("2026-03-15T01:20:00.000Z");
+      clock("2026-03-20T15:00:00.000Z");
+      expect(await replay()).toBe("2026-03-15T01:20:00.000Z");
+    });
+
+    it("o admin corrige os horários, no fuso de Manaus", async () => {
+      const id = await newEdition(82);
+      clock("2026-03-14T23:30:10.000Z");
+      await startEdition(db, id);
+      clock("2026-03-15T03:00:20.000Z");
+      await playEverything(id);
+      const { edition } = await view(id);
+      const input = { ...baseEdition, name: edition.name, number: 82 };
+      const before = await times(id);
+
+      // salvar outros dados não mexe nos horários
+      await updateEdition(db, id, input);
+      expect(await times(id)).toEqual(before);
+
+      await updateEdition(db, id, { ...input, startedAt: "2026-03-14T18:00", finishedAt: "2026-03-14T23:10" });
+      expect(await times(id)).toMatchObject({
+        startedAt: "2026-03-14T22:00:00.000Z",
+        finishedAt: "2026-03-15T03:10:00.000Z",
+      });
+      await expect(
+        updateEdition(db, id, { ...input, startedAt: "2026-03-14T18:00", finishedAt: "2026-03-14T17:00" }),
+      ).rejects.toThrow("depois do início");
+      await expect(updateEdition(db, id, { ...input, startedAt: "ontem" })).rejects.toThrow("inválido");
+      await updateEdition(db, id, { ...input, startedAt: "", finishedAt: "" });
+      expect(await times(id)).toMatchObject({ startedAt: null, finishedAt: null });
+    });
   });
 });

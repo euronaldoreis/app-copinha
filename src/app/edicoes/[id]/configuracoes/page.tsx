@@ -23,6 +23,7 @@ import { WithdrawForm } from "@/components/WithdrawForm";
 import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
+import { toLocalInput } from "@/lib/duration";
 import {
   configOf,
   editionLeftovers,
@@ -375,6 +376,37 @@ export default async function EditionSettingsPage(
                 />
               </label>
             </div>
+            {!setup && (
+              <div className="flex flex-col gap-2">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label>
+                    <span className="label">Início</span>
+                    <input
+                      name="startedAt"
+                      type="datetime-local"
+                      className="field"
+                      defaultValue={toLocalInput(edition.startedAt)}
+                    />
+                  </label>
+                  {edition.status === "encerrada" && (
+                    <label>
+                      <span className="label">Fim</span>
+                      <input
+                        name="finishedAt"
+                        type="datetime-local"
+                        className="field"
+                        defaultValue={toLocalInput(edition.finishedAt)}
+                      />
+                    </label>
+                  )}
+                </div>
+                <p className="text-body text-muted">
+                  {manual
+                    ? "Se lembrar, informe quando começou e terminou para mostrar a duração."
+                    : "Marcados sozinhos: o início quando a tabela é gerada, e o fim no último placar. Corrija se precisar."}
+                </p>
+              </div>
+            )}
             <label>
               <span className="label">Observações</span>
               <textarea

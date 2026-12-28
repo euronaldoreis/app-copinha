@@ -9,6 +9,7 @@ import {
 } from "@/components/ChampionParty";
 import { DrawPanel } from "@/components/DrawPanel";
 import { EntryControls } from "@/components/EntryControls";
+import { EditionHeader } from "@/components/EditionHeader";
 import { TvSwitch } from "@/components/TvSwitch";
 import { DrawReplayButton, StartPanel } from "@/components/GroupDraw";
 import { Tabs, type TabItem } from "@/components/Tabs";
@@ -20,12 +21,12 @@ import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
 import {
   PeopleIcon,
-  SettingsIcon,
+  PencilIcon,
   SwordsIcon,
   TrophyIcon,
   TvIcon,
 } from "@/components/icons";
-import { Empty, PageTitle, Section } from "@/components/ui";
+import { Empty, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import { TeamShield } from "@/components/TeamShield";
 import { getDb } from "@/db";
@@ -35,9 +36,6 @@ import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
 import {
-  FORMAT_LABELS,
-  STATUS_LABELS,
-  formatDate,
   pairingNote,
   plural,
   resultLabel,
@@ -599,18 +597,6 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
   const setup = edition.status === "inscricoes";
 
   const played = matches.filter((m) => m.homeScore != null).length;
-  const subtitle = [
-    edition.game,
-    formatDate(edition.playedOn),
-    FORMAT_LABELS[format],
-    manual ? "" : STATUS_LABELS[edition.status],
-    matches.length
-      ? `${played} de ${plural(matches.length, "jogo", "jogos")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   const partyPerson = (result: string): PartyPerson | null => {
     const e = entries.find((entry) => entry.result === result);
     return e
@@ -640,16 +626,16 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
 
   return (
     <>
-      <PageTitle
-        title={edition.name}
-        subtitle={subtitle}
-        action={
+      <EditionHeader
+        edition={edition}
+        played={played}
+        total={matches.length}
+        actions={
           (admin || (!manual && !setup)) && (
-            <div className="flex gap-2">
+            <>
               {!manual && !setup && (
                 <Link
                   href={`/edicoes/${edition.id}/tv`}
-                  className="btn btn-icon"
                   title="Abrir na TV"
                   aria-label="Abrir a edição na TV"
                 >
@@ -659,19 +645,18 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
               {admin && (
                 <Link
                   href={`/edicoes/${edition.id}/configuracoes`}
-                  className="btn btn-icon"
-                  title="Configurações"
+                  title="Configurações da edição"
                   aria-label="Configurações da edição"
                 >
-                  <SettingsIcon width={22} height={22} />
+                  <PencilIcon width={22} height={22} />
                 </Link>
               )}
-            </div>
+            </>
           )
         }
       />
       {edition.notes && (
-        <p className="-mt-4 mb-8 text-body text-muted">{edition.notes}</p>
+        <p className="-mt-2 mb-6 text-body text-muted">{edition.notes}</p>
       )}
 
       {tvOnDraw && (

@@ -48,7 +48,7 @@ export function TvShell({
   remote,
   children,
 }: {
-  kicker: string;
+  kicker: ReactNode;
   title: string;
   exitHref: string;
   /** Continua buscando novidades (desliga quando a edição já acabou). */
