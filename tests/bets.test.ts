@@ -4,18 +4,20 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "@/db";
-import type { Match } from "@/db/schema";
+import type { Bet, Match } from "@/db/schema";
 import {
   CLOSE_MS,
   FIRST_CLOSE_MS,
   allowedPicks,
   betsOpen,
+  careers,
   formatOdds,
   magnateLine,
   magnates,
   oddsOf,
   payout,
   settle,
+  signed,
 } from "@/lib/bets";
 import {
   cancelBet,
@@ -374,6 +376,44 @@ describe("magnatas", () => {
       pick: "draw", stake: 10, odds: 500, createdAt: "",
     };
     expect(magnates(settle([draw], [match]), [])[0]).toMatchObject({ wins: 1, bestOdds: 0 });
+  });
+
+  it("cada edição recomeça com 100 e o geral soma o lucro, sem latinha catada", async () => {
+    const match = (id: number, homeScore: number | null): Match =>
+      ({
+        id, homeEntryId: 1, awayEntryId: 2, homeScore, awayScore: homeScore == null ? null : 1,
+        homePens: null, awayPens: null, walkover: false,
+      }) as Match;
+    const row = (id: number, playerId: number, matchId: number, stake: number, odds: number): Bet => ({
+      id, playerId, matchId, stake, odds, editionId: 1, homeEntryId: 1, awayEntryId: 2,
+      pick: "home", createdAt: "",
+    });
+    const handout = { id: 1, editionId: 1, playerId: 2, amount: 10, createdAt: "" };
+    // jogo 1: mandante venceu; jogo 2: perdeu; jogo 3: por jogar
+    const list = [match(1, 3), match(2, 0), match(3, null)];
+    const general = careers([
+      {
+        ended: true,
+        settled: settle([row(1, 1, 1, 40, 200), row(2, 2, 2, 100, 200)], list),
+        handouts: [handout],
+      },
+      {
+        ended: false,
+        settled: settle([row(3, 1, 2, 10, 200), row(4, 1, 3, 50, 200), row(5, 3, 3, 5, 200)], list),
+        handouts: [],
+      },
+    ]);
+    // 1: +40 na primeira e −10 na segunda (a aposta em jogo não conta); 3: sem resultado ainda
+    expect(general).toEqual([
+      { playerId: 1, place: 1, profit: 30, wins: 1, settled: 2, titles: 1 },
+      { playerId: 2, place: 2, profit: -100, wins: 0, settled: 1, titles: 0 },
+    ]);
+    expect(general.map((r) => signed(r.profit))).toEqual(["+30", "−100"]);
+
+    const first = await start();
+    await bet(fan, (await games(first))[0].id, "home", 100);
+    const second = await start();
+    expect(await getWallet(db, second, fan)).toEqual({ balance: 100, staked: 0 });
   });
 
   it("excluir a edição ou o jogador leva as apostas junto", async () => {

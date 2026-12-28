@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { formatOdds, payout, type BetStatus } from "@/lib/bets";
+import { formatOdds, payout, signed, type BetStatus } from "@/lib/bets";
 import { plural } from "@/lib/labels";
 import type { AvatarLook } from "@/lib/sprite";
 import { Avatar } from "./Avatar";
@@ -58,7 +58,7 @@ export function BetTickets({ tickets }: { tickets: Ticket[] }) {
             <b className="num">
               <CanIcon width={13} height={16} />
               {t.status === "perdeu"
-                ? `−${t.stake}`
+                ? signed(-t.stake)
                 : t.status === "devolvida"
                   ? t.stake
                   : payout(t.stake, t.odds)}
@@ -163,7 +163,7 @@ function ResultDialog({ fresh, close }: { fresh: Ticket[]; close: () => void }) 
         <h2 id="bet-result-title">{win ? "Bilhete premiado" : "Foi pro lixo"}</h2>
         <p className="num bet-result-value">
           <CanIcon width={34} height={42} />
-          {win ? `+${back}` : `−${gone}`}
+          {signed(win ? back : -gone)}
         </p>
         <p id="bet-result-text" className="bet-result-text">
           {detail}

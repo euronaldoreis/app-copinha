@@ -56,7 +56,7 @@ function RulesDialog({ close }: { close: () => void }) {
             <li>
               <b>Latinhas</b>
               Todo mundo começa a copinha com {START_CANS}. Quem fica sem nenhuma cata{" "}
-              {HANDOUT_CANS} e volta para o jogo.
+              {HANDOUT_CANS} e volta para o jogo. O saldo não passa de uma copinha para outra.
             </li>
             <li>
               <b>Cotação</b>
@@ -80,6 +80,10 @@ function RulesDialog({ close }: { close: () => void }) {
               <b>Latinhas de volta</b>
               Se der W.O. ou o confronto mudar, a aposta é devolvida. Se um placar for corrigido, os
               pagamentos são refeitos.
+            </li>
+            <li>
+              <b>Ranking geral</b>
+              Soma quanto cada um ganhou ou perdeu em todas as copinhas. Latinha catada não conta.
             </li>
           </ul>
         </div>

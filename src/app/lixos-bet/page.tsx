@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BetHeader } from "@/components/BetBrand";
 import { BetGames, CollectButton, type BetGame } from "@/components/BetGames";
+import { BetRanking } from "@/components/BetRanking";
 import { BetRules } from "@/components/BetRules";
 import { BetTabs, type BetTab } from "@/components/BetTabs";
 import { BetResult, BetTickets, type Ticket } from "@/components/BetTickets";
@@ -16,10 +17,12 @@ import {
   allowedPicks,
   betsOpen,
   canCollect,
+  careers,
   magnateLine,
   magnates,
   oddsOf,
   settle,
+  signed,
   walletOf,
   type BetPick,
 } from "@/lib/bets";
@@ -67,7 +70,11 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
     );
 
   const { edition, entries, matches } = view;
-  const { bets, handouts } = await listBets(getDb(), edition.id);
+  const all = await listBets(getDb());
+  const ofEdition = <T extends { editionId: number }>(list: T[], id: number) =>
+    list.filter((x) => x.editionId === id);
+  const bets = ofEdition(all.bets, edition.id);
+  const handouts = ofEdition(all.handouts, edition.id);
   const live = edition.status === "andamento";
   // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
   const now = Date.now();
@@ -162,6 +169,13 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       ? null
       : (entryById.get(bet.pick === "home" ? bet.homeEntryId : bet.awayEntryId)?.player.name ??
         null);
+  const general = careers(
+    data.editions.map((e) => ({
+      ended: e.status === "encerrada",
+      settled: settle(ofEdition(all.bets, e.id), ofEdition(data.matches, e.id)),
+      handouts: ofEdition(all.handouts, e.id),
+    })),
+  );
   const openCount = tickets.filter((t) => t.status === "aberta").length;
 
   const tabs: BetTab[] = [];
@@ -211,56 +225,84 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         </section>
       ),
     });
+  const rankRow = (
+    r: { playerId: number; place: number },
+    index: number,
+    sub: string,
+    value: string,
+  ) => {
+    const p = playerById.get(r.playerId);
+    if (!p) return null;
+    return (
+      <LeaderRow
+        key={r.playerId}
+        index={index}
+        place={r.place}
+        href={`/jogadores/${r.playerId}`}
+        me={r.playerId === myId}
+        media={
+          <PlayerMedia
+            name={p.name}
+            photoUrl={p.photoUrl}
+            avatar={p.avatar}
+            tier={tiers.get(p.id) ?? ""}
+          />
+        }
+        name={p.name}
+        sub={sub}
+        value={
+          <span className="num flex items-center gap-1.5">
+            <CanIcon width={15} height={19} />
+            {value}
+          </span>
+        }
+      />
+    );
+  };
   const ranking: BetTab = {
     id: "magnatas",
     label: "Magnatas",
     content: (
-      <section>
-        <div className="bet-heading">
-          <h2>Magnatas do lixo</h2>
-          <span>{edition.name}</span>
-        </div>
-        {rows.length > 0 ? (
-          <div className="lb-list bet-rank">
-            {rows.map((r, i) => {
-              const p = playerById.get(r.playerId);
-              if (!p) return null;
-              return (
-                <LeaderRow
-                  key={r.playerId}
-                  index={i}
-                  place={r.place}
-                  href={`/jogadores/${r.playerId}`}
-                  me={r.playerId === myId}
-                  media={
-                    <PlayerMedia
-                      name={p.name}
-                      photoUrl={p.photoUrl}
-                      avatar={p.avatar}
-                      tier={tiers.get(p.id) ?? ""}
-                    />
-                  }
-                  name={p.name}
-                  sub={magnateLine(r, pickName)}
-                  value={
-                    <span className="num flex items-center gap-1.5">
-                      <CanIcon width={15} height={19} />
-                      {r.total}
-                    </span>
-                  }
-                />
-              );
-            })}
-          </div>
-        ) : (
-          <Empty>Ninguém apostou ainda. Todo mundo começa com {START_CANS} latinhas.</Empty>
-        )}
-        {rows.some((r) => r.staked > 0) && (
-          <p className="mt-4 text-center text-body text-muted">
-            O total conta também as latinhas em jogo.
-          </p>
-        )}
-      </section>
+      <BetRanking
+        editionName={edition.name}
+        edition={
+          rows.length > 0 ? (
+            <>
+              <div className="lb-list bet-rank">
+                {rows.map((r, i) => rankRow(r, i, magnateLine(r, pickName), String(r.total)))}
+              </div>
+              {rows.some((r) => r.staked > 0) && (
+                <p className="bet-rank-note">O total conta também as latinhas em jogo.</p>
+              )}
+            </>
+          ) : (
+            <Empty>Ninguém apostou ainda. Todo mundo começa com {START_CANS} latinhas.</Empty>
+          )
+        }
+        general={
+          general.length > 0 ? (
+            <>
+              <div className="lb-list bet-rank">
+                {general.map((r, i) =>
+                  rankRow(
+                    r,
+                    i,
+                    r.titles > 0
+                      ? `Magnata ${plural(r.titles, "vez", "vezes")}`
+                      : `Acertou ${r.wins} de ${r.settled}`,
+                    signed(r.profit),
+                  ),
+                )}
+              </div>
+              <p className="bet-rank-note">
+                Quanto cada um ganhou ou perdeu em todas as copinhas. Latinha catada não conta.
+              </p>
+            </>
+          ) : (
+            <Empty>O ranking geral aparece quando sair o resultado da primeira aposta.</Empty>
+          )
+        }
+      />
     ),
   };
   // Com a copinha encerrada, o que interessa é quem ficou com mais latinhas.

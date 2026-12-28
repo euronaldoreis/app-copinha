@@ -20,10 +20,18 @@ import { UserError, loadAll } from "./services";
 
 const CLOSED = "As apostas deste jogo já fecharam.";
 
-export async function listBets(db: Db, editionId: number) {
+/** Apostas e latinhas catadas: de uma edição ou, sem ela, de todas. */
+export async function listBets(db: Db, editionId?: number) {
   const [rows, handouts] = await Promise.all([
-    db.select().from(bets).where(eq(bets.editionId, editionId)).orderBy(bets.id),
-    db.select().from(betHandouts).where(eq(betHandouts.editionId, editionId)),
+    db
+      .select()
+      .from(bets)
+      .where(editionId != null ? eq(bets.editionId, editionId) : undefined)
+      .orderBy(bets.id),
+    db
+      .select()
+      .from(betHandouts)
+      .where(editionId != null ? eq(betHandouts.editionId, editionId) : undefined),
   ]);
   return { bets: rows, handouts };
 }
