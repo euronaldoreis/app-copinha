@@ -8532,6 +8532,35 @@ label:has(> input[type="date"]) {
 /* Magnatas: a zoeira pode ocupar duas linhas, e em tela estreita o nome tem prioridade. */
 .bet-rank .lb-row .text-body {
   white-space: normal;
+  text-wrap: balance;
+}
+.bet-rank-note {
+  margin-top: 16px;
+  font-size: 14px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--color-muted);
+}
+.bet-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.bet-switch button {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  background: #12307e;
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.bet-switch [aria-pressed="true"] {
+  background: #1f4db4;
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  color: #fff;
 }
 @media (max-width: 360px) {
   .bet-rank .lb-value svg {

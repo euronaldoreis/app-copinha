@@ -198,3 +198,56 @@ export function magnateLine(m: Magnate, nameOf: (bet: Bet) => string | null): st
   if (m.settled > 0) return `Acertou ${m.wins} de ${m.settled}`;
   return m.open.length === 1 ? "1 aposta em jogo" : `${m.open.length} apostas em jogo`;
 }
+
+/** O jogador no ranking geral: a soma de todas as edições em que apostou. */
+export interface Career {
+  playerId: number;
+  place: number;
+  /** Quanto ganhou menos quanto perdeu. Latinha catada e aposta em jogo não contam. */
+  profit: number;
+  wins: number;
+  settled: number;
+  /** Edições encerradas em que terminou com mais latinhas. */
+  titles: number;
+}
+
+/**
+ * Ranking geral. Cada edição começa com o mesmo saldo, então o que se soma é o
+ * lucro, e não o saldo: senão bastaria aparecer em mais copinhas para subir.
+ */
+export function careers(
+  editions: { ended: boolean; settled: Settled[]; handouts: BetHandout[] }[],
+): Career[] {
+  const rows = new Map<number, Career>();
+  const row = (playerId: number) => {
+    const found = rows.get(playerId);
+    if (found) return found;
+    const fresh = { playerId, place: 0, profit: 0, wins: 0, settled: 0, titles: 0 };
+    rows.set(playerId, fresh);
+    return fresh;
+  };
+  for (const { ended, settled, handouts } of editions) {
+    for (const { bet, status } of settled) {
+      if (status !== "ganhou" && status !== "perdeu") continue;
+      const r = row(bet.playerId);
+      r.settled++;
+      r.profit -= bet.stake;
+      if (status === "ganhou") {
+        r.wins++;
+        r.profit += payout(bet.stake, bet.odds);
+      }
+    }
+    if (!ended) continue;
+    for (const m of magnates(settled, handouts))
+      if (m.place === 1 && m.settled > 0) row(m.playerId).titles++;
+  }
+  const list = [...rows.values()].sort(
+    (a, b) => b.profit - a.profit || b.titles - a.titles || b.wins - a.wins || a.playerId - b.playerId,
+  );
+  for (const [i, r] of list.entries())
+    r.place = i > 0 && list[i - 1].profit === r.profit ? list[i - 1].place : i + 1;
+  return list;
+}
+
+/** +74, −40 ou 0. */
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
