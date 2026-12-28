@@ -1,9 +1,10 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { dayOf, editionTimes, formatDuration, formatTime } from "@/lib/duration";
-import { FORMAT_LABELS, STATUS_LABELS, formatDate, plural } from "@/lib/labels";
+import { FORMAT_LABELS, STATUS_LABELS, formatDate } from "@/lib/labels";
 import type { Format } from "@/lib/tournament";
 import { Arcade } from "./Arcade";
 import { Elapsed } from "./Elapsed";
+import { Ball3D, Trophy3D } from "./icons3d";
 
 interface HeaderEdition {
   name: string;
@@ -15,9 +16,10 @@ interface HeaderEdition {
   finishedAt: string | null;
 }
 
-function Cell({ label, main = false, children }: { label: string; main?: boolean; children: ReactNode }) {
+/** Ponta do placar: o horário e, embaixo, o que ele é. */
+function End({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={`ed-cell ${main ? "is-main" : ""}`}>
+    <div className="ed-end">
       <dt>{label}</dt>
       <dd className="num">{children}</dd>
     </div>
@@ -25,8 +27,9 @@ function Cell({ label, main = false, children }: { label: string; main?: boolean
 }
 
 /**
- * Placar da edição: início, duração e fim ligados por uma linha do tempo.
- * Durante o torneio, a linha é o progresso dos jogos e o tempo corre.
+ * Faixa de placar na base do cabeçalho: início e fim nas pontas e, entre eles,
+ * a duração sobre a linha do jogo. Durante o torneio, a bola corre pela linha
+ * conforme os jogos acabam; no fim, sobra a taça.
  */
 function Scoreboard({ edition, played, total }: { edition: HeaderEdition; played: number; total: number }) {
   const { start, end, ms } = editionTimes(edition);
@@ -38,35 +41,39 @@ function Scoreboard({ edition, played, total }: { edition: HeaderEdition; played
     (start != null && dayOf(start) !== edition.playedOn) || (ms != null && ms >= 24 * 60 * 60 * 1000);
   const label = (text: string, iso: string) =>
     dated ? `${text}, ${formatDate(dayOf(iso)).replace(/ \d{4}$/, "")}` : text;
-  const progress = running ? (total ? played / total : 0) : 1;
+  const games = (
+    <End label="Jogos">
+      {played} de {total}
+    </End>
+  );
 
   return (
-    <div className="ed-board">
-      <dl>
-        {start && <Cell label={label("Início", start)}>{formatTime(start)}</Cell>}
-        {ms != null && (
-          <Cell label="Duração" main>
-            {formatDuration(ms)}
-          </Cell>
-        )}
-        {running && start && (
-          <Cell label="Em jogo há" main>
-            <Elapsed since={start} />
-          </Cell>
-        )}
-        {end && <Cell label={label("Fim", end)}>{formatTime(end)}</Cell>}
-        {running && (
-          <Cell label="Jogos">
-            {played} de {total}
-          </Cell>
-        )}
-      </dl>
+    <dl className="ed-board">
+      {start ? <End label={label("Início", start)}>{formatTime(start)}</End> : running && games}
       {(running || ms != null) && (
-        <div className="ed-line" aria-hidden="true">
-          <span style={{ transform: `scaleX(${progress})` }} />
+        <div className="ed-run">
+          <dt className="sr-only">{running ? "Tempo de jogo" : "Duração"}</dt>
+          <dd>
+            {ms != null && formatDuration(ms)}
+            {running && start && <Elapsed since={start} prefix="há " />}
+          </dd>
+          <dd
+            className={`ed-line ${running ? "" : "is-done"}`}
+            style={{ "--p": running ? (total ? played / total : 0) : 1 } as CSSProperties}
+            aria-hidden="true"
+          >
+            <span className="ed-line-fill" />
+            {running && (
+              <span className="ed-line-ball">
+                <Ball3D width={18} height={18} />
+              </span>
+            )}
+            <Trophy3D width={20} height={20} className="ed-line-cup" />
+          </dd>
         </div>
       )}
-    </div>
+      {end ? <End label={label("Fim", end)}>{formatTime(end)}</End> : running && start && games}
+    </dl>
   );
 }
 
@@ -86,26 +93,21 @@ export function EditionHeader({
 }) {
   const manual = edition.format === "manual";
   const formatName = FORMAT_LABELS[edition.format as Format];
-  const about = [
-    formatDate(edition.playedOn),
-    edition.game,
-    manual ? "" : formatName,
-    edition.status === "encerrada" && total > 0 ? plural(total, "jogo", "jogos") : "",
-  ].filter(Boolean);
+  const about = [formatDate(edition.playedOn), edition.game, manual ? "" : formatName].filter(Boolean);
 
   return (
-    <header className="ed-head pitch -mx-4 mb-7 px-4">
-      <div className="flex items-start justify-between gap-4">
+    <header className="ed-head pitch -mx-4 mb-6">
+      <div className="ed-top">
         <div className="min-w-0 flex-1">
           <p className="ed-status">
             {edition.status === "andamento" && <span className="blink" aria-hidden="true" />}
             {manual ? formatName : STATUS_LABELS[edition.status]}
           </p>
-          <h1 className="ed-title text-title" aria-label={edition.name}>
+          <h1 className={`ed-title text-title ${edition.name.length > 16 ? "is-long" : ""}`} aria-label={edition.name}>
             <Arcade>{edition.name}</Arcade>
           </h1>
         </div>
-        {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+        {actions && <div className="ed-actions">{actions}</div>}
       </div>
       <p className="ed-about">
         {about.map((text, i) => (

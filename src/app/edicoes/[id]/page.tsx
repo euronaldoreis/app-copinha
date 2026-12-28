@@ -21,7 +21,7 @@ import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
 import {
   PeopleIcon,
-  SettingsIcon,
+  PencilIcon,
   SwordsIcon,
   TrophyIcon,
   TvIcon,
@@ -636,7 +636,6 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
               {!manual && !setup && (
                 <Link
                   href={`/edicoes/${edition.id}/tv`}
-                  className="btn btn-icon"
                   title="Abrir na TV"
                   aria-label="Abrir a edição na TV"
                 >
@@ -646,11 +645,10 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
               {admin && (
                 <Link
                   href={`/edicoes/${edition.id}/configuracoes`}
-                  className="btn btn-icon"
-                  title="Configurações"
+                  title="Configurações da edição"
                   aria-label="Configurações da edição"
                 >
-                  <SettingsIcon width={22} height={22} />
+                  <PencilIcon width={22} height={22} />
                 </Link>
               )}
             </>
@@ -658,7 +656,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
         }
       />
       {edition.notes && (
-        <p className="-mt-4 mb-8 text-body text-muted">{edition.notes}</p>
+        <p className="-mt-2 mb-6 text-body text-muted">{edition.notes}</p>
       )}
 
       {tvOnDraw && (
