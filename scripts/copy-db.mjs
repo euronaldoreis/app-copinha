@@ -19,7 +19,7 @@ const dryRun = process.argv.includes("--dry-run");
 const replace = process.argv.includes("--replace");
 
 // Ordem que respeita as chaves estrangeiras (pais antes dos filhos).
-const TABLES = ["players", "player_photos", "teams", "editions", "entries", "matches", "bets", "bet_handouts"];
+const TABLES = ["players", "player_photos", "teams", "editions", "entries", "matches", "goals", "bets", "bet_handouts"];
 
 const sourceUrl = process.env.SOURCE_DATABASE_URL || "file:./data/copinha.db";
 const targetUrl = process.env.TARGET_DATABASE_URL;

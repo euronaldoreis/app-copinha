@@ -14,6 +14,7 @@ import { EditionHeader } from "@/components/EditionHeader";
 import { TvSwitch } from "@/components/TvSwitch";
 import { DrawReplayButton, StartPanel } from "@/components/GroupDraw";
 import { Tabs, type TabItem } from "@/components/Tabs";
+import { LiveRefresh } from "@/components/LiveParts";
 import { MatchCard, type MatchSide } from "@/components/MatchCard";
 import { ForPlayers, PlayerFilter, PlayerFilterBar } from "@/components/PlayerFilter";
 import { StandingsTable } from "@/components/StandingsTable";
@@ -34,6 +35,8 @@ import { getDb } from "@/db";
 import type { Match } from "@/db/schema";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
 import { editionHasBets, getWallet } from "@/lib/betServices";
+import { isLive, liveScores, type GoalMark } from "@/lib/live";
+import { goalsByMatch } from "@/lib/liveServices";
 import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
@@ -128,11 +131,14 @@ function MatchList({
   numbers,
   label,
   elo,
+  goals,
 }: {
   matches: Match[];
   view: EditionView;
   admin: boolean;
   totalRounds: number;
+  /** Gols marcados ao vivo, pelo id do jogo. */
+  goals: Map<number, GoalMark[]>;
   /** Número de cada jogo na edição, pelo id. */
   numbers: Map<number, number>;
   /** Fase mostrada na faixa de cada cartão. */
@@ -193,6 +199,12 @@ function MatchList({
             awayPens={m.awayPens}
             walkover={m.walkover}
             admin={admin}
+            href={`/edicoes/${view.edition.id}/jogos/${m.id}`}
+            startedAt={m.startedAt}
+            endedAt={m.endedAt}
+            periods={m.periods}
+            goals={goals.get(m.id) ?? []}
+            running={view.edition.status === "andamento"}
             forecast={forecast(m)}
           />
         </ForPlayers>
@@ -210,11 +222,13 @@ function Tournament({
   admin,
   replay,
   elo,
+  goals,
   myId,
 }: {
   view: EditionView;
   admin: boolean;
   elo: Elo;
+  goals: Map<number, GoalMark[]>;
   /** Sorteio dos grupos, para rever a animação (null = não há). */
   replay: GroupDrawItem[] | null;
   /** Jogador com sessão: vem primeiro no filtro. */
@@ -375,6 +389,7 @@ function Tournament({
                 totalRounds={totalRounds}
                 numbers={numbers}
                 elo={elo}
+                goals={goals}
                 label={stageLabel(s.label)}
               />
             </ForPlayers>
@@ -406,6 +421,7 @@ function Tournament({
                     totalRounds={totalRounds}
                     numbers={numbers}
                     format={edition.format}
+                    live={liveScores(knockout, goals)}
                   />
                 </>
               }
@@ -448,6 +464,7 @@ function Tournament({
                 totalRounds={totalRounds}
                 numbers={numbers}
                 elo={elo}
+                goals={goals}
                 label={groupLabel}
               />
             </ForPlayers>
@@ -620,9 +637,10 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
 
   // Lixos Bet: aberta com a edição rolando; depois, só se alguém apostou.
   const betting = !manual && edition.status === "andamento";
-  const [wallet, hadBets] = await Promise.all([
+  const [wallet, hadBets, goals] = await Promise.all([
     betting && myId != null ? getWallet(getDb(), edition.id, myId) : null,
     !manual && edition.status === "encerrada" ? editionHasBets(getDb(), edition.id) : false,
+    goalsByMatch(getDb(), edition.id),
   ]);
 
   const withoutTeam = entries.filter((e) => e.teamId == null).length;
@@ -635,6 +653,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
 
   return (
     <>
+      {edition.status === "andamento" && <LiveRefresh playing={matches.some(isLive)} />}
       <EditionHeader
         edition={edition}
         played={played}
@@ -704,6 +723,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
           admin={admin}
           replay={drawReplay(data, edition.id)}
           elo={computeElo(data)}
+          goals={goals}
           myId={myId}
         />
       )}

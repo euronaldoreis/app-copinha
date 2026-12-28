@@ -13,6 +13,7 @@ import {
 } from "@/lib/auth";
 import { ApiFootballError } from "@/lib/apiFootball";
 import * as bet from "@/lib/betServices";
+import * as live from "@/lib/liveServices";
 import * as svc from "@/lib/services";
 import type { FormatConfig } from "@/lib/tournament";
 
@@ -468,6 +469,66 @@ export async function saveResultAction(
 
 export async function clearResultAction(matchId: number): Promise<ActionState> {
   return run(() => svc.clearMatchResult(getDb(), matchId));
+}
+
+// --- Partida ao vivo ---------------------------------------------------------
+
+export async function startMatchAction(matchId: number): Promise<ActionState> {
+  return run(() => live.startMatch(getDb(), matchId));
+}
+
+export async function cancelStartAction(matchId: number): Promise<ActionState> {
+  return run(() => live.cancelStart(getDb(), matchId));
+}
+
+/** Intervalo, ou a pausa antes da prorrogação. */
+export async function pauseMatchAction(matchId: number, extraTime = false): Promise<ActionState> {
+  return run(() => live.pauseMatch(getDb(), matchId, extraTime));
+}
+
+/** Começa o tempo seguinte; com `same`, volta ao que parou por engano. */
+export async function resumeMatchAction(matchId: number, same = false): Promise<ActionState> {
+  return run(() => live.resumeMatch(getDb(), matchId, same));
+}
+
+/** `minute` só para completar o minuto de um gol de partida já encerrada. */
+export async function addGoalAction(
+  matchId: number,
+  side: "home" | "away",
+  minute?: string,
+): Promise<ActionState> {
+  return run(() => live.addGoal(getDb(), matchId, side, minute));
+}
+
+export async function undoGoalAction(matchId: number): Promise<ActionState> {
+  return run(() => live.undoGoal(getDb(), matchId));
+}
+
+export async function removeGoalAction(goalId: number): Promise<ActionState> {
+  return run(() => live.removeGoal(getDb(), goalId));
+}
+
+export async function setGoalMinuteAction(goalId: number, minute: string): Promise<ActionState> {
+  return run(() => live.setGoalMinute(getDb(), goalId, minute));
+}
+
+export async function endMatchAction(
+  matchId: number,
+  pens?: { homePens: string; awayPens: string },
+): Promise<ActionState> {
+  return run(() => live.endMatch(getDb(), matchId, pens));
+}
+
+export async function reopenMatchAction(matchId: number): Promise<ActionState> {
+  return run(() => live.reopenMatch(getDb(), matchId));
+}
+
+export async function setMatchTimesAction(
+  matchId: number,
+  start: string,
+  end: string,
+): Promise<ActionState> {
+  return run(() => live.setMatchTimes(getDb(), matchId, start, end));
 }
 
 // --- Lixos Bet ---------------------------------------------------------------

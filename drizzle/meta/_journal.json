@@ -120,6 +120,13 @@
       "when": 1798425092900,
       "tag": "0016_lixos_bet",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798475117695,
+      "tag": "0017_gols_ao_vivo",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,7 @@ export function KnockoutBracket({
   totalRounds,
   numbers,
   format,
+  live,
   tv,
 }: {
   /** Jogos do mata-mata (fases e 3º lugar; a repescagem fica de fora). */
@@ -33,6 +34,8 @@ export function KnockoutBracket({
   /** Número de cada jogo (Jogo 01, 02...), pelo id. */
   numbers: Map<number, number>;
   format: string;
+  /** Placar parcial dos jogos com a bola rolando, pelo id. */
+  live?: Map<number, { home: number; away: number }>;
   /**
    * Na TV: o tamanho se ajusta para a chave inteira caber na altura da tela, e
    * o jogo da vez fica em destaque. `reserved` é a altura (em em) já ocupada
@@ -92,8 +95,9 @@ export function KnockoutBracket({
           entries={entries}
           number={numbers.get(m.id)}
           source={shortSource}
-          className={`${extra} ${tv && tv.currentId === m.id ? "is-now" : ""}`}
+          className={`${extra} ${live?.has(m.id) || (tv && tv.currentId === m.id) ? "is-now" : ""}`}
           now={tv != null && tv.currentId === m.id}
+          live={live?.get(m.id) ?? null}
           index={i}
         />
       </DimForPlayers>
@@ -210,6 +214,7 @@ function BracketCard({
   className,
   index,
   now = false,
+  live = null,
 }: {
   match: Match;
   entries: Map<number, EntryView>;
@@ -219,6 +224,8 @@ function BracketCard({
   index: number;
   /** É o jogo da vez (na TV). */
   now?: boolean;
+  /** Placar parcial, com a bola rolando. */
+  live?: { home: number; away: number } | null;
 }) {
   const home = m.homeEntryId != null ? entries.get(m.homeEntryId) : undefined;
   const away = m.awayEntryId != null ? entries.get(m.awayEntryId) : undefined;
@@ -266,9 +273,16 @@ function BracketCard({
           <span className="bk-colon">:</span>
           <span className={diff > 0 ? "is-lose" : ""}>{m.awayScore}</span>
         </span>
+      ) : live ? (
+        <span className="bk-score num">
+          <span>{live.home}</span>
+          <span className="bk-colon">:</span>
+          <span>{live.away}</span>
+        </span>
       ) : (
-        <span className="bk-pending">{now ? "Jogando" : number ? `Jogo ${two(number)}` : "A jogar"}</span>
+        <span className="bk-pending">{now ? "A seguir" : number ? `Jogo ${two(number)}` : "A jogar"}</span>
       )}
+      {live && <span className="bk-live">Ao vivo</span>}
       {m.walkover && <span className="bk-pens">W.O.</span>}
       {played && m.homePens != null && m.awayPens != null && (
         <span className="bk-pens">

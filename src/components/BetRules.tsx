@@ -66,7 +66,8 @@ function RulesDialog({ close }: { close: () => void }) {
             <li>
               <b>Quando fecha</b>
               {minutes(CLOSE_MS)} minutos depois do placar do jogo anterior. No primeiro jogo,{" "}
-              {minutes(FIRST_CLOSE_MS)} minutos depois do sorteio. Até lá dá para trocar ou desfazer.
+              {minutes(FIRST_CLOSE_MS)} minutos depois do sorteio. Começou a partida, fecha
+              na hora. Até lá dá para trocar ou desfazer.
             </li>
             <li>
               <b>Seu próprio jogo</b>

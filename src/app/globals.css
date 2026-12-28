@@ -8925,3 +8925,666 @@ label:has(> input[type="date"]) {
     grid-row: 2;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Partida ao vivo (src/app/edicoes/[id]/jogos/[jogo]) e os selos "Ao vivo". */
+.live-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #c62828;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+}
+.live-tag .num {
+  letter-spacing: 0;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  animation: live-blink 1.4s ease-in-out infinite;
+}
+@keyframes live-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes score-pop {
+  0% {
+    transform: scale(1.9);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.game-back {
+  display: inline-block;
+  padding: 4px 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--color-faint);
+}
+.game-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 18px 12px 16px;
+  border: 2px solid var(--color-night);
+  border-radius: 16px;
+}
+.game-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+.game-side.is-away {
+  order: 3;
+}
+.game-center {
+  order: 2;
+  display: flex;
+  min-width: 104px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.game-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-pixel);
+  font-size: 19px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow:
+    -1.5px 0 var(--color-night),
+    1.5px 0 var(--color-night),
+    0 -1.5px var(--color-night),
+    0 2.5px var(--color-night);
+}
+.game-team {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 999px;
+  background: rgb(10 26 82 / 0.7);
+  font-size: 13px;
+  font-weight: 800;
+}
+.game-status,
+.game-pens {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-night);
+  font-size: 13px;
+  font-weight: 900;
+}
+.game-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 50px;
+  line-height: 1;
+  text-shadow:
+    -2.5px 0 var(--color-night),
+    2.5px 0 var(--color-night),
+    0 -2.5px var(--color-night),
+    0 4px var(--color-night);
+}
+.game-score > span {
+  animation: score-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.game-score > i {
+  font-size: 0.6em;
+  font-style: normal;
+  color: var(--color-accent);
+}
+.game-score.is-vs {
+  color: var(--color-accent);
+}
+
+.game-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.game-times > div {
+  padding: 9px 8px 10px;
+  border-radius: 12px;
+  background: var(--color-night);
+  text-align: center;
+}
+.game-times dt {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-faint);
+}
+.game-times dd {
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* Controle do organizador: botões grandes, para tocar sem olhar. */
+.game-control {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.game-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.game-goal {
+  display: flex;
+  min-width: 0;
+  min-height: 112px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 8px 14px;
+  border: 2px solid var(--color-night);
+  border-radius: 16px;
+  background: linear-gradient(#45c45a, #1f8f3a);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    0 6px 0 #0f5a22,
+    0 7px 0 2px var(--color-night);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.game-goal:active {
+  transform: translateY(5px);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    0 1px 0 #0f5a22,
+    0 2px 0 2px var(--color-night);
+}
+.game-goal:disabled {
+  opacity: 0.7;
+}
+.game-goal b {
+  font-family: var(--font-pixel);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 2.5px 0 rgb(10 26 82 / 0.6);
+}
+.game-goal span {
+  max-width: 100%;
+  font-size: 15.5px;
+  font-weight: 900;
+}
+.game-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 22px 26px;
+}
+.game-links.is-admin {
+  margin-top: 24px;
+}
+
+/* Linha do tempo: o minuto no meio, cada gol do lado de quem fez. */
+.game-line {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+.game-line::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: rgb(10 26 82 / 0.55);
+}
+.game-mark,
+.game-empty {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--color-night);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--color-muted);
+}
+.game-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  animation: anim-row-in 320ms ease-out;
+}
+@keyframes anim-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.game-minute {
+  grid-column: 2;
+  grid-row: 1;
+  border-radius: 999px;
+  background: linear-gradient(#ffd95e, #f7a81d);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 28px;
+  text-align: center;
+  color: #5b3600;
+}
+.game-event-card {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: #12307e;
+  text-align: left;
+}
+button.game-event-card {
+  cursor: pointer;
+}
+.game-event.is-away .game-event-card {
+  grid-column: 3;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.game-event-card > svg {
+  flex-shrink: 0;
+}
+.game-event-card > .min-w-0 {
+  flex: 1;
+}
+.game-event-card b {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.game-event-card .num {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--color-muted);
+}
+.game-event-edit {
+  color: var(--color-faint);
+}
+.game-missing {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+.game-missing p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgb(10 26 82 / 0.5);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+.game-note {
+  margin-top: 18px;
+  font-size: 15px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--color-muted);
+}
+.game-pen {
+  display: flex;
+  width: 110px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 900;
+}
+.game-pen > span {
+  max-width: 100%;
+}
+.game-step {
+  width: 52px;
+  font-size: 24px;
+}
+.game-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.game-field > input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+/* Celular: os nomes têm prioridade sobre os ícones. */
+@media (max-width: 480px) {
+  .game-name {
+    font-size: 15.5px;
+  }
+  .game-event-ball {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .game-board {
+    padding-inline: 8px;
+  }
+  .game-center {
+    min-width: 92px;
+  }
+  .game-board .live-tag {
+    gap: 4px;
+    padding-inline: 7px;
+    font-size: 10.5px;
+    letter-spacing: 0;
+  }
+  .game-score {
+    font-size: 42px;
+  }
+  .game-pens {
+    padding-inline: 7px;
+    font-size: 11.5px;
+  }
+  .game-times > div {
+    padding-inline: 3px;
+  }
+  .game-times dt {
+    font-size: 12px;
+  }
+  .game-name,
+  .game-event-card b {
+    font-size: 14px;
+  }
+  .game-event-edit {
+    display: none;
+  }
+  .game-field > input {
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+}
+
+/* Card do jogo na edição. */
+.match-card.is-live {
+  border-color: #e53935;
+}
+.match-card-goals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgb(74 108 184 / 0.14);
+  font-size: 14px;
+  font-weight: 800;
+  color: #1c3a6d;
+}
+.match-card-goals > span:first-child {
+  text-align: right;
+}
+.match-card-goals > svg {
+  color: #4a6cb8;
+}
+.match-card-time {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #4a5f93;
+}
+.bk-live {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ff9d9d;
+}
+.bet-live {
+  gap: 7px !important;
+}
+.bet-live > b {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+}
+
+/* TV: placar ao vivo no gramado. */
+.edition-tv-arena .edition-tv-vs.is-score {
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  font-size: 5.4em;
+  color: #fff;
+}
+.edition-tv-vs.is-score > span {
+  animation: score-pop 500ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.edition-tv-vs.is-score > i {
+  font-size: 0.6em;
+  font-style: normal;
+  color: var(--color-accent);
+}
+.edition-tv-goals {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1em;
+  min-height: 2.6em;
+  padding: 0.35em 1em;
+  border-radius: 0.6em;
+  background: rgb(10 26 82 / 0.88);
+  font-size: 1.15em;
+  font-weight: 900;
+}
+.edition-tv-goals > span:first-child {
+  text-align: right;
+}
+.edition-tv-goals > b {
+  font-size: 0.8em;
+  font-weight: 800;
+  color: var(--color-muted);
+}
+
+/* TV: vinheta de gol. Só transform e opacidade. */
+.tv-goal {
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4em;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    90deg,
+    #2f9e44 0 7vw,
+    #2a9040 7vw 14vw
+  );
+  font-size: clamp(9px, 1.25vw, 26px);
+  animation: tv-goal-bg 4s ease both;
+}
+@keyframes tv-goal-bg {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  6%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.tv-goal-word {
+  display: flex;
+  font-family: var(--font-pixel);
+  font-size: 14em;
+  line-height: 0.95;
+  color: var(--color-accent);
+  text-shadow:
+    -0.035em 0 var(--color-night),
+    0.035em 0 var(--color-night),
+    0 -0.035em var(--color-night),
+    0 0.07em var(--color-night);
+}
+.tv-goal-word > span {
+  animation:
+    tv-goal-letter 520ms cubic-bezier(0.2, 0.9, 0.3, 1.5) both calc(120ms + var(--i) * 80ms),
+    tv-goal-hop 620ms ease-in-out calc(1100ms + var(--i) * 80ms) 3;
+}
+@keyframes tv-goal-letter {
+  from {
+    opacity: 0;
+    transform: translateY(0.7em) scale(0.4);
+  }
+}
+@keyframes tv-goal-hop {
+  40% {
+    transform: translateY(-0.12em);
+  }
+}
+.tv-goal-who {
+  display: flex;
+  align-items: center;
+  gap: 1.8em;
+  animation: tv-goal-in 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both 650ms;
+}
+@keyframes tv-goal-in {
+  from {
+    opacity: 0;
+    transform: translateY(2.5em);
+  }
+}
+.tv-goal-face > span:first-child:not(.lb-avatar),
+.tv-goal-face > .lb-avatar > span {
+  width: 11em !important;
+  height: 11em !important;
+}
+.tv-goal-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4em;
+}
+.tv-goal-text b {
+  font-family: var(--font-pixel);
+  font-size: 4.6em;
+  font-weight: 400;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 0.09em 0 var(--color-night);
+}
+.tv-goal-text i {
+  font-size: 1.8em;
+  font-style: normal;
+  font-weight: 900;
+}
+.tv-goal-text .num {
+  padding: 0 0.6em;
+  border-radius: 999px;
+  background: linear-gradient(#ffd95e, #f7a81d);
+  font-size: 2em;
+  font-weight: 900;
+  color: #5b3600;
+}
+.tv-goal-score {
+  padding: 0.35em 1.1em;
+  border-radius: 0.6em;
+  background: var(--color-night);
+  font-size: 2.2em;
+  font-weight: 800;
+  animation: tv-goal-in 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both 900ms;
+}
+.tv-goal-score b {
+  font-size: 1.3em;
+  font-weight: 900;
+  color: var(--color-accent);
+}
+@media (max-width: 600px) {
+  .tv-goal {
+    font-size: 6.2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .game-score > span,
+  .game-event,
+  .edition-tv-vs.is-score > span,
+  .tv-goal,
+  .tv-goal-word > span,
+  .tv-goal-who,
+  .tv-goal-score {
+    animation: none;
+  }
+}
+
+/* Intervalo: relógio parado, em amarelo. */
+.live-tag.is-paused,
+.edition-tv-pill.is-paused {
+  background: linear-gradient(#ffd95e, #f7a81d);
+  color: #5b3600;
+}
+.game-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.game-actions .is-wide {
+  grid-column: 1 / -1;
+}
+.game-mark.is-period {
+  padding-block: 3px;
+  background: #1f4db4;
+  color: #fff;
+}

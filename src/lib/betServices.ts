@@ -298,6 +298,7 @@ export async function setBetsOpen(db: Db, matchId: number, open: boolean) {
   const [match] = await db.select().from(matches).where(eq(matches.id, matchId));
   if (!match) throw new UserError("Jogo não encontrado.");
   if (match.homeScore != null) throw new UserError("Esse jogo já tem placar.");
+  if (match.startedAt != null) throw new UserError("A partida já começou.");
   const at = new Date(Date.now() + (open ? CLOSE_MS : 0)).toISOString();
   await db.update(matches).set({ betsCloseAt: at }).where(eq(matches.id, matchId));
 }

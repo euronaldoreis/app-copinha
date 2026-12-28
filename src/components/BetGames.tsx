@@ -4,10 +4,12 @@ import { useCallback, useState, useTransition } from "react";
 import { cancelBetAction, placeBetAction, setBetsOpenAction } from "@/app/actions";
 import { formatOdds, payout, type BetPick, type Odds } from "@/lib/bets";
 import { plural } from "@/lib/labels";
+import type { Segment } from "@/lib/live";
 import { Avatar } from "./Avatar";
 import { BetClock, isStillOpen, useNow } from "./betHooks";
 import { BetSlip } from "./BetSlip";
 import { CanIcon } from "./icons";
+import { LiveTag } from "./LiveParts";
 import { TeamShield, type MatchSide } from "./TeamShield";
 
 export interface BetGame {
@@ -22,6 +24,8 @@ export interface BetGame {
   /** Aberto quando a página foi montada; no navegador vale o relógio. */
   open: boolean;
   closeAt: string | null;
+  /** Partida em andamento: placar parcial e o relógio. */
+  live: { segments: Segment[]; home: number; away: number } | null;
   count: number;
   total: number;
   mine: { id: number; pick: BetPick; stake: number; odds: number } | null;
@@ -107,6 +111,15 @@ export function BetGames({
 }
 
 function GameStatus({ game, open, now }: { game: BetGame; open: boolean; now: number | null }) {
+  if (game.live)
+    return (
+      <span className="bet-live">
+        <LiveTag segments={game.live.segments} short />
+        <b className="num">
+          {game.live.home} x {game.live.away}
+        </b>
+      </span>
+    );
   if (!open) return <span className="is-closed">Apostas fechadas</span>;
   if (game.closeAt) return <BetClock closeAt={game.closeAt} now={now} />;
   return <span>{QUEUE[game.queue] ?? game.label}</span>;
@@ -200,7 +213,7 @@ function GameCard({
       ) : (
         game.myGame && open && <p className="bet-note">No seu jogo, só vale apostar em você.</p>
       )}
-      {admin && <AdminSwitch matchId={game.matchId} open={open} />}
+      {admin && !game.live && <AdminSwitch matchId={game.matchId} open={open} />}
     </article>
   );
 }
