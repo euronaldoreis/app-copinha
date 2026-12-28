@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { createEditionAction } from "@/app/actions";
 import type { Player } from "@/db/schema";
 import { DEFAULT_CONFIG, FormatFields } from "./FormatFields";
+import { PlaceField } from "./PlaceField";
 
 const split = (text: string, pattern: RegExp) =>
   text
@@ -15,11 +16,14 @@ export function NewEditionForm({
   players,
   nextNumber,
   games,
+  places,
   today,
 }: {
   players: Player[];
   nextNumber: number;
   games: string[];
+  /** Locais já usados, como sugestão. */
+  places: string[];
   /** Data de hoje (AAAA-MM-DD), que já vem preenchida. */
   today: string;
 }) {
@@ -27,6 +31,7 @@ export function NewEditionForm({
   const [name, setName] = useState(`Copinha dos Lixos #${nextNumber}`);
   const [game, setGame] = useState(games[0] ?? "");
   const [playedOn, setPlayedOn] = useState(today);
+  const [place, setPlace] = useState("");
   const [config, setConfig] = useState(DEFAULT_CONFIG);
   const [selected, setSelected] = useState<number[]>([]);
   const [newPlayers, setNewPlayers] = useState("");
@@ -60,6 +65,7 @@ export function NewEditionForm({
         number,
         game,
         playedOn,
+        place,
         config,
         playerIds: selected,
         newPlayerNames: newNames,
@@ -122,6 +128,7 @@ export function NewEditionForm({
             />
           </label>
         </div>
+        <PlaceField places={places} onChange={setPlace} />
       </div>
 
       <div className="card p-5">

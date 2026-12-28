@@ -33,6 +33,7 @@ import {
 import catalog from "../../scripts/times.json";
 import { editionTimes, fromLocalInput, toLocalInput } from "./duration";
 import { RESULT_ORDER, resultRank } from "./labels";
+import { PLACE_MAX, isSamePlace, knownPlaces, samePlace } from "./places";
 import {
   BANS_PER_PLAYER,
   PICKS_PER_PLAYER,
@@ -396,6 +397,8 @@ export interface EditionInput {
   number: unknown;
   game: unknown;
   playedOn: unknown;
+  /** Onde acontece; sem informar, fica sem local. */
+  place?: unknown;
   notes?: unknown;
   /** Data e hora de Manaus (AAAA-MM-DDTHH:MM); sem informar, ficam como estão. */
   startedAt?: unknown;
@@ -482,6 +485,24 @@ async function settleStart(tx: Db, editionId: number) {
     .where(eq(editions.id, editionId));
 }
 
+/** Local informado, com a grafia de um já usado em outra edição. */
+async function parsePlace(db: Db, raw: unknown): Promise<string | null> {
+  const place = clean(raw, PLACE_MAX);
+  if (!place) return null;
+  const rows = await db
+    .select({ place: editions.place })
+    .from(editions)
+    .orderBy(sql`${editions.number} desc`);
+  return samePlace(knownPlaces(rows), place);
+}
+
+/** Corrige a grafia de um local em todas as edições que o usam. */
+async function respellPlace(tx: Db, place: string) {
+  const rows = await tx.select({ id: editions.id, place: editions.place }).from(editions);
+  const ids = rows.filter((r) => r.place && isSamePlace(r.place, place)).map((r) => r.id);
+  if (ids.length) await tx.update(editions).set({ place }).where(inArray(editions.id, ids));
+}
+
 function parseConfig(config: FormatConfig) {
   if (!FORMATS.includes(config.format))
     throw new UserError("Formato inválido.");
@@ -513,6 +534,7 @@ export async function createEdition(
   },
 ) {
   const meta = parseEditionMeta(input);
+  const place = await parsePlace(db, input.place);
   const config = parseConfig(input.config);
   const newNames = [
     ...new Set((input.newPlayerNames ?? []).map((n) => clean(n, 40))),
@@ -537,6 +559,7 @@ export async function createEdition(
       .values({
         ...meta,
         ...config,
+        place,
         status: config.format === "manual" ? "encerrada" : "inscricoes",
         teamPool: meta.useTeams ? cleanTeamList(input.teamPool ?? []) : [],
       })
@@ -582,6 +605,11 @@ export async function updateEdition(db: Db, id: number, input: EditionInput) {
   const edition = await getEdition(db, id);
   const meta = parseEditionMeta(input);
   const times = parseEditionTimes(edition, input);
+  // Mesmo local escrito de outro jeito: é uma correção, e vale para todas.
+  const typed = clean(input.place, PLACE_MAX);
+  const respelled = Boolean(typed && edition.place && isSamePlace(typed, edition.place));
+  const place =
+    input.place == null ? edition.place : respelled ? typed : await parsePlace(db, typed);
   // O formato só pode mudar antes de a tabela ser gerada.
   const canChangeFormat =
     edition.status === "inscricoes" && input.config.format !== "manual";
@@ -595,12 +623,14 @@ export async function updateEdition(db: Db, id: number, input: EditionInput) {
       .set({
         ...rest,
         ...times,
+        place,
         ...config,
         ...(canChangeTeams
           ? { useTeams, ...(useTeams ? {} : { teamPool: [] }) }
           : {}),
       })
       .where(eq(editions.id, id));
+    if (respelled && typed !== edition.place) await respellPlace(tx, typed);
     if (canChangeTeams && !useTeams) {
       // Sem times: quem já tinha um perde o vínculo.
       await tx

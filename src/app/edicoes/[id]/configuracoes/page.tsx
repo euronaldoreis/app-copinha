@@ -15,6 +15,7 @@ import { GroupsEditor } from "@/components/GroupsEditor";
 import { KnockoutEditor } from "@/components/KnockoutEditor";
 import { KnockoutPhases } from "@/components/KnockoutPhases";
 import { LateEntryForm } from "@/components/LateEntryForm";
+import { PlaceField } from "@/components/PlaceField";
 import { RedrawTeamButton } from "@/components/RedrawTeamButton";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ChevronIcon, ShuffleIcon } from "@/components/icons";
@@ -24,11 +25,13 @@ import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
 import { toLocalInput } from "@/lib/duration";
+import { knownPlaces } from "@/lib/places";
 import {
   configOf,
   editionLeftovers,
   editionView,
   listPlayers,
+  sortEditions,
 } from "@/lib/services";
 import {
   GROUP_LABELS,
@@ -376,6 +379,10 @@ export default async function EditionSettingsPage(
                 />
               </label>
             </div>
+            <PlaceField
+              places={knownPlaces(sortEditions(data.editions))}
+              defaultValue={edition.place ?? ""}
+            />
             {!setup && (
               <div className="flex flex-col gap-2">
                 <div className="grid gap-3 sm:grid-cols-2">
