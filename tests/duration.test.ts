@@ -5,7 +5,7 @@ const MIN = 60_000;
 
 describe("duração das copinhas", () => {
   it("escreve a duração como a gente fala", () => {
-    expect(formatDuration(20_000)).toBe("menos de 1 min");
+    expect(formatDuration(20_000)).toBe("0 min");
     expect(formatDuration(45 * MIN)).toBe("45 min");
     expect(formatDuration(4 * 60 * MIN)).toBe("4h");
     expect(formatDuration(245 * MIN)).toBe("4h05");

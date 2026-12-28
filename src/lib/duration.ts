@@ -26,10 +26,9 @@ export function dayOf(iso: string): string {
   return todayISO(new Date(iso));
 }
 
-/** "45 min", "4h", "4h05", "1 dia e 3h". */
+/** "0 min", "45 min", "4h", "4h05", "1 dia e 3h". */
 export function formatDuration(ms: number): string {
   const total = Math.floor(ms / 60_000);
-  if (total < 1) return "menos de 1 min";
   if (total < 60) return `${total} min`;
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
