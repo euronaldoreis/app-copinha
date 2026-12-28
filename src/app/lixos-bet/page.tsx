@@ -37,6 +37,8 @@ import { lastEditionWithBets, listBets, titlePrices } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { plural } from "@/lib/labels";
+import { goalCount, isLive, segmentsOf } from "@/lib/live";
+import { goalsByMatch } from "@/lib/liveServices";
 import { allEditionViews, type EditionView } from "@/lib/services";
 import { computeRanking } from "@/lib/stats";
 import { tierOf } from "@/lib/tier";
@@ -77,7 +79,10 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
     );
 
   const { edition, entries, matches } = view;
-  const all = await listBets(getDb());
+  const [all, goals] = await Promise.all([
+    listBets(getDb()),
+    goalsByMatch(getDb(), edition.id),
+  ]);
   const ofEdition = <T extends { editionId: number }>(list: T[], id: number) =>
     list.filter((x) => x.editionId === id);
   const bets = ofEdition(all.bets, edition.id);
@@ -107,6 +112,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
   };
   const games: BetGame[] = order
     .filter(({ match: m }) => !hasScore(m) && m.homeEntryId != null && m.awayEntryId != null)
+    .sort((a, b) => Number(isLive(b.match)) - Number(isLive(a.match)))
     .map(({ match: m, number, label }, queue) => {
       const home = side(m.homeEntryId!);
       const away = side(m.awayEntryId!);
@@ -123,6 +129,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         odds: oddsOf(elo.chance(home.playerId, away.playerId, knockout), knockout),
         open: betsOpen(m, edition.status, now),
         closeAt: m.betsCloseAt,
+        live: isLive(m) ? { segments: segmentsOf(m), ...goalCount(goals.get(m.id) ?? []) } : null,
         count: placed.length,
         total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
         mine: own

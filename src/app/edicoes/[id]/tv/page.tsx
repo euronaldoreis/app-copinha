@@ -8,6 +8,8 @@ import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvMatchIntro, type IntroMatch, type IntroSide } from "@/components/TvMatchIntro";
 import { Elapsed } from "@/components/Elapsed";
 import { TvBetBar } from "@/components/TvBetBar";
+import { LiveClock } from "@/components/LiveParts";
+import { TvGoalFlash, type TvGoal } from "@/components/TvGoalFlash";
 import { TvShell } from "@/components/TvShell";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
@@ -20,6 +22,18 @@ import { getData } from "@/lib/data";
 import { editionTimes, formatDuration, formatTime } from "@/lib/duration";
 import { computeElo } from "@/lib/elo";
 import { sourceLabel } from "@/lib/labels";
+import {
+  currentPeriod,
+  goalCount,
+  isLive,
+  isPaused,
+  liveScores,
+  minutesText,
+  periodShort,
+  segmentsOf,
+  type GoalMark,
+} from "@/lib/live";
+import { goalsByMatch } from "@/lib/liveServices";
 import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
 import { computeRanking, computeRivalry } from "@/lib/stats";
@@ -161,13 +175,17 @@ export default async function EditionTvPage(
   const placeholder = (src: string | null) =>
     sourceLabel(src, edition.format, totalRounds);
 
+  const goals = await goalsByMatch(getDb(), edition.id);
   const seq = playOrder(edition.format, matches);
-  const ready = seq.filter(
-    (s) =>
-      !hasScore(s.match) &&
-      s.match.homeEntryId != null &&
-      s.match.awayEntryId != null,
-  );
+  // O jogo com a bola rolando passa à frente da fila.
+  const ready = seq
+    .filter(
+      (s) =>
+        !hasScore(s.match) &&
+        s.match.homeEntryId != null &&
+        s.match.awayEntryId != null,
+    )
+    .sort((a, b) => Number(isLive(b.match)) - Number(isLive(a.match)));
   const current = ready[0];
   const upcoming = ready.slice(1, 3);
   // ainda sem os dois lados (ex.: final esperando a semifinal)
@@ -209,6 +227,29 @@ export default async function EditionTvPage(
     home: entryById.get(current.match.homeEntryId!)!,
     away: entryById.get(current.match.awayEntryId!)!,
   };
+  // Ao vivo: placar pela contagem de gols, e a vinheta do gol mais novo.
+  const playing = current != null && isLive(current.match);
+  const liveGoals = playing ? (goals.get(current.match.id) ?? []) : [];
+  const liveScore = goalCount(liveGoals);
+  const segments = playing ? segmentsOf(current.match) : [];
+  const paused = isPaused(segments);
+  const newest = liveGoals.reduce<GoalMark | null>((a, g) => (a && a.id > g.id ? a : g), null);
+  const scorer = now && newest ? (newest.side === "home" ? now.home : now.away) : null;
+  const goalFlash: TvGoal | null =
+    now && newest && scorer
+      ? {
+          id: newest.id,
+          minute: newest.minute,
+          scorer: {
+            name: scorer.player.name,
+            photoUrl: scorer.player.photoUrl,
+            avatar: scorer.player.avatar,
+            team: useTeams ? (scorer.team?.name ?? null) : null,
+          },
+          home: { name: now.home.player.name, score: liveScore.home },
+          away: { name: now.away.player.name, score: liveScore.away },
+        }
+      : null;
   const chance =
     now &&
     elo.chance(now.home.playerId, now.away.playerId, current.match.stage !== "grupo");
@@ -375,6 +416,7 @@ export default async function EditionTvPage(
       remote={{ view: edition.tvView, seq: edition.tvSeq }}
     >
       <TvResultFlash result={flash} />
+      <TvGoalFlash goal={goalFlash} />
       <TvMatchIntro match={intro} resultId={flash?.id ?? null} />
       {edition.status === "inscricoes" ? (
         <p className="choice-tv-event is-idle">
@@ -411,7 +453,7 @@ export default async function EditionTvPage(
               <section
                 key={current.match.id}
                 className="edition-tv-arena anim-pop"
-                aria-label={`Jogando agora: jogo ${current.number}, ${current.label}`}
+                aria-label={`${playing ? "Ao vivo" : "Próximo jogo"}: jogo ${current.number}, ${current.label}`}
               >
                 <Player
                   entry={entryById.get(current.match.homeEntryId!)}
@@ -421,11 +463,28 @@ export default async function EditionTvPage(
                   className="slide-from-left"
                 />
                 <div className="edition-tv-center">
-                  <span className="edition-tv-pill">
-                    <span className="edition-tv-dot" aria-hidden="true" />
-                    Jogando agora
+                  <span className={`edition-tv-pill ${paused ? "is-paused" : ""}`}>
+                    {playing ? (
+                      <>
+                        {!paused && <span className="edition-tv-dot" aria-hidden="true" />}
+                        <span className="mr-[0.5em]">
+                          {paused ? "Intervalo" : periodShort(currentPeriod(segments))}
+                        </span>
+                        <LiveClock segments={segments} paused={paused} />
+                      </>
+                    ) : (
+                      "Próximo jogo"
+                    )}
                   </span>
-                  <span className="edition-tv-vs vs-pulse">VS</span>
+                  {playing ? (
+                    <span className="edition-tv-vs is-score num">
+                      <span key={`h${liveScore.home}`}>{liveScore.home}</span>
+                      <i aria-hidden="true">:</i>
+                      <span key={`a${liveScore.away}`}>{liveScore.away}</span>
+                    </span>
+                  ) : (
+                    <span className="edition-tv-vs vs-pulse">VS</span>
+                  )}
                   <span className="edition-tv-pill is-soft">
                     Jogo {two(current.number)} · {current.label}
                   </span>
@@ -437,7 +496,14 @@ export default async function EditionTvPage(
                   big
                   className="slide-from-right"
                 />
-                {now && chance && (
+                {playing && (
+                  <p className="edition-tv-goals num">
+                    <span>{minutesText(liveGoals, "home")}</span>
+                    <b>{liveGoals.length > 0 ? "Gols" : "Bola rolando"}</b>
+                    <span>{minutesText(liveGoals, "away")}</span>
+                  </p>
+                )}
+                {!playing && now && chance && (
                   <ChanceBar
                     chance={chance}
                     home={now.home.player.name}
@@ -528,6 +594,7 @@ export default async function EditionTvPage(
                             totalRounds={totalRounds}
                             numbers={new Map(seq.map((s) => [s.match.id, s.number]))}
                             format={edition.format}
+                            live={liveScores(matches, goals)}
                             tv={{
                               currentId: finished ? null : (current?.match.id ?? null),
                               // as linhas da repescagem, em cima

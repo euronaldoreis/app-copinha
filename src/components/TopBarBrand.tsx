@@ -13,6 +13,9 @@ const ROOTS = new Set(["/", "/edicoes", "/ranking", "/jogadores"]);
 
 /** Para onde voltar quando a pessoa abriu o site direto numa tela de dentro. */
 function parentOf(pathname: string) {
+  // tela de dentro de uma edição (partida, configurações, TV): volta para ela
+  const inside = pathname.match(/^\/edicoes\/\d+(?=\/)/);
+  if (inside) return inside[0];
   if (pathname.startsWith("/edicoes/")) return "/edicoes";
   if (pathname.startsWith("/jogadores/")) return "/jogadores";
   if (pathname.startsWith("/admin/")) return "/admin";

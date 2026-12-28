@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useState, useTransition } from "react";
+import { startMatchAction } from "@/app/actions";
+import { formatDuration, formatTime } from "@/lib/duration";
 import type { MatchForecast } from "@/lib/elo";
+import { goalCount, isLive, matchDuration, minutesText, segmentsOf, type GoalMark, type Segment } from "@/lib/live";
 import { Avatar } from "./Avatar";
 import { ChanceBar } from "./ChanceBar";
-import { CheckIcon, PencilIcon } from "./icons";
+import { BallIcon, CheckIcon, PencilIcon } from "./icons";
 import { LeftStamp } from "./LeftStamp";
+import { LiveTag } from "./LiveParts";
 import { ScoreDialog } from "./ScoreDialog";
 import type { MatchSide } from "./TeamShield";
 
@@ -31,6 +36,14 @@ export interface MatchCardProps {
   /** Vitória por W.O. (um dos dois saiu): sem placar para editar. */
   walkover: boolean;
   admin: boolean;
+  /** Página da partida, com o minuto a minuto. */
+  href: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  periods: Segment[] | null;
+  goals: GoalMark[];
+  /** Edição em andamento: dá para começar a partida. */
+  running: boolean;
   /** Chance de cada um (jogo por jogar) e se deu zebra (jogo disputado). */
   forecast: MatchForecast | null;
 }
@@ -100,8 +113,15 @@ export function MatchCard(props: MatchCardProps) {
   const { home, away, homeScore, awayScore, homePens, awayPens } = props;
   const played = homeScore != null && awayScore != null;
   const editable = props.admin && !props.walkover && home != null && away != null;
+  const live = isLive(props);
+  const count = goalCount(props.goals);
+  const duration = matchDuration(props);
+  const tracked = props.startedAt != null || props.goals.length > 0;
+  const router = useRouter();
+  const [starting, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const close = useCallback(() => setEditing(false), []);
+  const close = useCallback(() => setEditing(false), [setEditing]);
 
   // Quem venceu (inclusive nos pênaltis) fica em destaque; o outro, apagado.
   const homeAhead = played
@@ -114,12 +134,14 @@ export function MatchCard(props: MatchCardProps) {
   const number = String(props.number).padStart(2, "0");
 
   return (
-    <article className="match-card">
+    <article className={`match-card ${live ? "is-live" : ""}`}>
       <header className="match-card-head">
         <span className="truncate">
           Jogo {number} · {props.label}
         </span>
-        {props.walkover ? (
+        {live ? (
+          <LiveTag segments={segmentsOf(props)} short />
+        ) : props.walkover ? (
           <span className="zebra-tag" title="Vitória por W.O.: o adversário saiu">
             W.O.
           </span>
@@ -143,9 +165,9 @@ export function MatchCard(props: MatchCardProps) {
             dimmed={homeAhead < 0}
           />
           <span className="flex min-w-[88px] flex-col items-center">
-            {played ? (
+            {played || live ? (
               <span className="font-pixel text-[28px] leading-none text-[#0e1f5c]">
-                {homeScore} : {awayScore}
+                {live ? count.home : homeScore} : {live ? count.away : awayScore}
               </span>
             ) : (
               <span className="font-pixel text-[26px] leading-none text-[#4a5f93]">
@@ -159,10 +181,10 @@ export function MatchCard(props: MatchCardProps) {
             )}
             {home && away && (
               <Link
-                href={`/confronto/${home.playerId}/${away.playerId}`}
+                href={tracked ? props.href : `/confronto/${home.playerId}/${away.playerId}`}
                 className="match-card-h2h"
               >
-                Retrospecto
+                {tracked ? "Detalhes" : "Retrospecto"}
               </Link>
             )}
           </span>
@@ -173,7 +195,20 @@ export function MatchCard(props: MatchCardProps) {
           />
         </div>
 
-        {!played && home && away && props.forecast?.chance && (
+        {props.goals.length > 0 && (
+          <div className="match-card-goals num">
+            <span>{minutesText(props.goals, "home")}</span>
+            <BallIcon width={15} height={15} />
+            <span>{minutesText(props.goals, "away")}</span>
+          </div>
+        )}
+        {played && props.startedAt && props.endedAt && duration != null && (
+          <p className="match-card-time num">
+            {formatTime(props.startedAt)} às {formatTime(props.endedAt)} · {formatDuration(duration)} de jogo
+          </p>
+        )}
+
+        {!played && !live && home && away && props.forecast?.chance && (
           <ChanceBar
             chance={props.forecast.chance}
             home={home.name}
@@ -187,15 +222,44 @@ export function MatchCard(props: MatchCardProps) {
           </p>
         )}
 
-        {editable && (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="btn mt-4 w-full"
-          >
-            <PencilIcon width={18} height={18} />
-            {played ? "Editar placar" : "Lançar placar"}
-          </button>
+        {editable && live && (
+          <Link href={props.href} className="btn btn-primary mt-4 w-full">
+            <BallIcon width={20} height={20} />
+            Marcar gols
+          </Link>
+        )}
+        {editable && !live && (
+          <div className="mt-4 flex gap-2">
+            {!played && props.running && (
+              <button
+                type="button"
+                disabled={starting}
+                onClick={() =>
+                  start(async () => {
+                    const state = await startMatchAction(props.matchId);
+                    if (state?.error) setError(state.error);
+                    else router.push(props.href);
+                  })
+                }
+                className="btn btn-primary min-w-0 flex-1"
+              >
+                Começar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="btn min-w-0 flex-1"
+            >
+              <PencilIcon width={18} height={18} />
+              {played ? "Editar placar" : "Placar"}
+            </button>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-center text-[14px] font-bold text-[#b3261e]">
+            {error}
+          </p>
         )}
       </div>
 

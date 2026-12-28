@@ -8,7 +8,7 @@ import { TeamBadge, type MatchSide } from "./TeamShield";
 
 const digits = (v: string) => v.replace(/\D/g, "").slice(0, 2);
 
-function ScoreInput({
+export function ScoreInput({
   label,
   value,
   onChange,

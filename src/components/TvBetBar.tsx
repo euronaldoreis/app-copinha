@@ -51,7 +51,7 @@ export function TvBetBar({
           <CanIcon />
           {total}
         </span>
-        {count > 0 ? plural(count, "aposta", "apostas") : "ninguém ainda"}
+        {count > 0 ? plural(count, "aposta", "apostas") : open ? "ninguém ainda" : "sem apostas"}
       </p>
     </section>
   );

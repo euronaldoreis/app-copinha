@@ -16,24 +16,24 @@ export function useNow(): number | null {
   return now == null ? null : now * 1000;
 }
 
-/** De quanto em quanto tempo a tela busca apostas e placares novos. */
+/** De quanto em quanto tempo a tela busca novidades, se nada mais for dito. */
 const REFRESH_MS = 15_000;
 
 /** Mantém a página em dia enquanto ela está à vista, e ao voltar para ela. */
-export function useLiveRefresh(live: boolean) {
+export function useLiveRefresh(live: boolean, every = REFRESH_MS) {
   const router = useRouter();
   useEffect(() => {
     if (!live) return;
     const refresh = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
-    const timer = setInterval(refresh, REFRESH_MS);
+    const timer = setInterval(refresh, every);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [router, live]);
+  }, [router, live, every]);
 }
 
 /** Comportamento de janela: foco preso dentro, Esc fecha, a página de trás não rola. */
@@ -43,7 +43,8 @@ export function useDialog(close: () => void): RefObject<HTMLDivElement | null> {
     const before = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    ref.current?.focus();
+    // um campo com autoFocus já dentro da janela fica com o foco
+    if (!ref.current?.contains(before)) ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -51,7 +52,7 @@ export function useDialog(close: () => void): RefObject<HTMLDivElement | null> {
       }
       if (e.key === "Tab" && ref.current) {
         const items = [
-          ...ref.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"),
+          ...ref.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled)"),
         ];
         if (items.length === 0) return;
         e.preventDefault();

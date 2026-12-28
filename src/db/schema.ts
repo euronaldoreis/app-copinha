@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { Segment } from "@/lib/live";
 import type { AvatarLook } from "@/lib/sprite";
 import {
   index,
@@ -171,6 +172,11 @@ export const matches = sqliteTable(
     /** Vitória por W.O.: vale na tabela, mas não nas estatísticas. */
     walkover: integer("walkover", { mode: "boolean" }).notNull().default(false),
     playedAt: text("played_at"),
+    /** Bola rolando e apito final, em ISO. Null em quem só lançou o placar. */
+    startedAt: text("started_at"),
+    endedAt: text("ended_at"),
+    /** Trechos com a bola rolando, para o relógio parar nos intervalos. */
+    periods: text("periods", { mode: "json" }).$type<Segment[]>(),
     /** Até quando a Lixos Bet aceita aposta neste jogo, em ISO (null = até o placar). */
     betsCloseAt: text("bets_close_at"),
   },
@@ -198,6 +204,34 @@ export const teamChoices = sqliteTable(
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [index("team_choices_edition_idx").on(t.editionId)],
+);
+
+/**
+ * Gols marcados ao vivo. Durante a partida o placar é a contagem deles; ao
+ * encerrar, ele vai para o jogo, e aqui ficam os minutos.
+ */
+export const goals = sqliteTable(
+  "goals",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    matchId: integer("match_id")
+      .notNull()
+      .references(() => matches.id, { onDelete: "cascade" }),
+    /** home | away: para quem valeu o gol. */
+    side: text("side").notNull(),
+    /** Minuto de bola rolando, em tempo real, a partir de 1. */
+    minute: integer("minute").notNull(),
+    /** Tempo da partida: 1 e 2, ou 3 e 4 na prorrogação. */
+    period: integer("period").notNull().default(1),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (t) => [
+    index("goals_edition_idx").on(t.editionId),
+    index("goals_match_idx").on(t.matchId),
+  ],
 );
 
 /**
@@ -258,3 +292,4 @@ export type Match = typeof matches.$inferSelect;
 export type TeamChoice = typeof teamChoices.$inferSelect;
 export type Bet = typeof bets.$inferSelect;
 export type BetHandout = typeof betHandouts.$inferSelect;
+export type Goal = typeof goals.$inferSelect;

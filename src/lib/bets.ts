@@ -105,7 +105,7 @@ export function betStatus(
 
 /** Aceita aposta agora? */
 export function betsOpen(
-  match: Game & Pick<Match, "betsCloseAt">,
+  match: Game & Pick<Match, "betsCloseAt" | "startedAt">,
   editionStatus: string,
   now: number,
 ): boolean {
@@ -115,6 +115,8 @@ export function betsOpen(
     match.awayEntryId != null &&
     match.homeScore == null &&
     !match.walkover &&
+    // a bola rolou, fechou
+    match.startedAt == null &&
     (match.betsCloseAt == null || Date.parse(match.betsCloseAt) > now)
   );
 }

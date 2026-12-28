@@ -7,6 +7,7 @@ import { ChevronIcon, SwordsIcon } from "@/components/icons";
 import { Empty, PageTitle, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import { BetBanner } from "@/components/BetBrand";
+import { LiveRefresh, LiveTag } from "@/components/LiveParts";
 import { getDb } from "@/db";
 import { currentPlayerId } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
@@ -14,6 +15,8 @@ import { getWallet } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { computeElo, type Elo } from "@/lib/elo";
 import { STATUS_LABELS, plural } from "@/lib/labels";
+import { goalCount, isLive, segmentsOf, type GoalMark } from "@/lib/live";
+import { goalsByMatch } from "@/lib/liveServices";
 import { allEditionViews, type EditionView } from "@/lib/services";
 import { computeRanking, computeRecords } from "@/lib/stats";
 import { recordItems } from "@/lib/recordItems";
@@ -21,7 +24,15 @@ import { RecordsTeaser } from "@/components/RecordsTeaser";
 import { tierOf } from "@/lib/tier";
 
 /** Edição aberta: a "arena", com o próximo confronto, o progresso e o atalho para a tabela. */
-function LiveEdition({ view, elo }: { view: EditionView; elo: Elo }) {
+function LiveEdition({
+  view,
+  elo,
+  goals,
+}: {
+  view: EditionView;
+  elo: Elo;
+  goals: Map<number, GoalMark[]>;
+}) {
   const { edition, entries, matches } = view;
   const byId = new Map(entries.map((e) => [e.id, e]));
   const played = matches.filter((m) => m.homeScore != null).length;
@@ -29,12 +40,15 @@ function LiveEdition({ view, elo }: { view: EditionView; elo: Elo }) {
     (m) =>
       m.homeScore == null && m.homeEntryId != null && m.awayEntryId != null,
   );
-  const next = upcoming[0];
+  // A bola rolando vem antes da fila.
+  const playing = upcoming.find(isLive);
+  const next = playing ?? upcoming[0];
+  const score = playing && goalCount(goals.get(playing.id) ?? []);
   const home = next && byId.get(next.homeEntryId!);
   const away = next && byId.get(next.awayEntryId!);
   const chance =
     home && away && elo.chance(home.playerId, away.playerId, next.stage !== "grupo");
-  const later = upcoming.slice(1, 3);
+  const later = upcoming.filter((m) => m !== next).slice(0, 2);
   const progress = matches.length
     ? Math.round((played / matches.length) * 100)
     : 0;
@@ -73,17 +87,35 @@ function LiveEdition({ view, elo }: { view: EditionView; elo: Elo }) {
             </span>
           ))}
           <span className="relative order-2 flex flex-col items-center gap-0.5">
-            <span className="whitespace-nowrap rounded-full bg-night px-2 py-0.5 text-[11px] font-black uppercase tracking-wider">
-              Próximo jogo
-            </span>
-            <span className="vs-pulse text-title !text-[34px] text-accent">
-              VS
-            </span>
+            {playing && score ? (
+              <>
+                <LiveTag segments={segmentsOf(playing)} short />
+                <span
+                  className="text-title !text-[36px]"
+                  aria-label={`${home.player.name} ${score.home}, ${away.player.name} ${score.away}`}
+                >
+                  {score.home} : {score.away}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="whitespace-nowrap rounded-full bg-night px-2 py-0.5 text-[11px] font-black uppercase tracking-wider">
+                  Próximo jogo
+                </span>
+                <span className="vs-pulse text-title !text-[34px] text-accent">VS</span>
+              </>
+            )}
           </span>
         </div>
       )}
 
-      {home && away && chance && (
+      {playing && (
+        <Link href={`/edicoes/${edition.id}/jogos/${playing.id}`} className="btn w-full">
+          Acompanhar gol a gol
+        </Link>
+      )}
+
+      {!playing && home && away && chance && (
         <ChanceBar chance={chance} home={home.player.name} away={away.player.name} />
       )}
 
@@ -144,8 +176,10 @@ export default async function HomePage() {
     views.find((v) => v.edition.status === "andamento") ??
     views.find((v) => v.edition.status === "inscricoes");
   const betting = open?.edition.status === "andamento" ? open.edition.id : null;
-  const wallet =
-    betting != null && myId != null ? await getWallet(getDb(), betting, myId) : null;
+  const [wallet, goals] = await Promise.all([
+    betting != null && myId != null ? getWallet(getDb(), betting, myId) : null,
+    betting != null ? goalsByMatch(getDb(), betting) : new Map<number, GoalMark[]>(),
+  ]);
   const champions = views.flatMap((v) => {
     const entry = v.entries.find((e) => e.result === "campeao");
     return entry ? [{ edition: v.edition, entry }] : [];
@@ -194,7 +228,8 @@ export default async function HomePage() {
         </div>
       )}
 
-      {open && <LiveEdition view={open} elo={computeElo(data)} />}
+      {open && betting != null && <LiveRefresh playing={open.matches.some(isLive)} />}
+      {open && <LiveEdition view={open} elo={computeElo(data)} goals={goals} />}
 
       {betting != null && (
         <div className="mt-5">
