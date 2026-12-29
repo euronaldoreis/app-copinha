@@ -443,6 +443,34 @@ fieldset label:has(input[type="radio"]:checked) {
   .recent-form-score small {
     font-size: 10px;
   }
+  /* No confronto: os últimos jogos dos dois, um embaixo do outro. */
+  .rivalry-recent > div + div {
+    border-top: 2px solid rgb(255 255 255 / 0.14);
+  }
+  .rivalry-recent-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 14px 16px 0;
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .rivalry-recent-head:last-child {
+    padding-bottom: 14px;
+  }
+  .rivalry-recent-head b {
+    color: var(--color-accent);
+    font-family: var(--font-pixel);
+    font-size: 17px;
+    font-weight: 400;
+    text-transform: uppercase;
+  }
+  .rivalry-recent-head b.is-b {
+    color: #4fb6ff;
+  }
   .rivalry-share {
     display: inline-flex;
     align-items: center;
