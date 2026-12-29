@@ -25,7 +25,6 @@ import { KnockoutViews } from "@/components/KnockoutViews";
 import {
   PeopleIcon,
   PencilIcon,
-  PodiumIcon,
   SwordsIcon,
   TrophyIcon,
   TvIcon,
@@ -43,7 +42,6 @@ import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
 import {
-  RESULT_SHORT,
   pairingNote,
   plural,
   resultLabel,
@@ -61,17 +59,16 @@ import {
   listTeamChoices,
 } from "@/lib/services";
 import { computeElo, type Elo } from "@/lib/elo";
-import { overallStandings } from "@/lib/overall";
 import {
   advancingEntries,
   hasScore,
   knockoutRounds,
+  overallStandings,
   playOrder,
   standingsByGroup,
   validateConfig,
   vacancies,
   type Format,
-  type ResultCode,
 } from "@/lib/tournament";
 
 async function load(params: Promise<{ id: string }>) {
@@ -324,48 +321,28 @@ function Tournament({
 
   const tabs: TabItem[] = [];
 
-  // Classificação geral: todos numa tabela só, com o mata-mata na conta. Nos
-  // pontos corridos sem final, a tabela da liga já é a geral.
-  const groupsOver = groupMatches.every((m) => m.homeScore != null);
   const inZone = advancingEntries(
     tables,
     entries,
     edition.qualifiers === 0 ? 1 : full,
   );
-  const finished = entries.some((e) => e.result);
-  const ranked = overallStandings(entries, matches);
-  const overall = knockout.length > 0 && (
+  const swaps = vacancies(entries);
+  // Com um grupo só (ou nos pontos corridos), a tabela dele já é a geral.
+  const overall = tables.length > 1 && (
     <>
       <StandingsTable
         title="Geral"
-        note={finished ? "Classificação final" : "Classificação parcial"}
-        rows={ranked}
+        note="Só a fase de grupos"
+        rows={overallStandings(entries, matches)}
         entries={entryById}
-        // Antes do mata-mata, a zona de classificação; depois, quem segue vivo.
-        advancing={
-          finished
-            ? new Set()
-            : tables.length > 0 && !groupsOver
-              ? inZone
-              : new Set(ranked.filter((r) => !r.stage).map((r) => r.entryId))
-        }
-        stages={
-          new Map(
-            ranked.map((r) => [
-              r.entryId,
-              r.stage
-                ? (RESULT_SHORT[r.stage as ResultCode] ?? resultLabel(r.stage) ?? "")
-                : groupsOver
-                  ? "Na disputa"
-                  : "",
-            ]),
-          )
-        }
+        advancing={inZone}
+        vacancies={swaps}
+        showGroup
       />
       <p className="mb-4 mt-4 text-body text-muted">
-        {groupsOver
-          ? "Vale até onde cada um chegou. Na mesma fase, decide a campanha em todos os jogos: pontos, vitórias, saldo e gols. Decisão nos pênaltis conta como empate."
-          : "Todos os jogadores pela campanha até aqui: pontos, vitórias, saldo e gols. Em verde, quem está se classificando no grupo."}
+        Todos os jogadores numa tabela só. Contam apenas os jogos da fase de
+        grupos: pontos, vitórias, saldo e gols. Em verde, quem avança pelo seu
+        grupo.
       </p>
     </>
   );
@@ -382,7 +359,7 @@ function Tournament({
               rows={t.rows}
               entries={entryById}
               advancing={inZone}
-              vacancies={vacancies(entries)}
+              vacancies={swaps}
             />
           ))}
         </div>
@@ -397,22 +374,10 @@ function Tournament({
       label: edition.format === "liga" ? "Classificação" : "Grupos",
       icon: <PeopleIcon width={18} height={18} />,
       content: overall ? (
-        <StandingsViews
-          groupsLabel={edition.format === "liga" ? "Liga" : "Grupos"}
-          groups={groupTables}
-          overall={overall}
-        />
+        <StandingsViews groups={groupTables} overall={overall} />
       ) : (
         <StandingsToggle>{groupTables}</StandingsToggle>
       ),
-    });
-  } else if (overall) {
-    // Mata-mata puro: a geral é uma aba própria.
-    tabs.push({
-      id: "grupos",
-      label: "Classificação",
-      icon: <PodiumIcon width={18} height={18} />,
-      content: <StandingsToggle>{overall}</StandingsToggle>,
     });
   }
 
@@ -545,6 +510,7 @@ function Tournament({
   tabs.sort((a, b) => tabOrder.indexOf(a.id) - tabOrder.indexOf(b.id));
 
   // Abre direto no mata-mata quando não há (mais) fase de grupos.
+  const groupsOver = groupMatches.every((m) => m.homeScore != null);
   const initial = groupsOver && stages.length > 0 ? "mata" : undefined;
 
   if (tabs.length === 0) return null;
