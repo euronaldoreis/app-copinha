@@ -17,7 +17,7 @@ import { currentPlayerId } from "@/lib/auth";
 import { tierOf } from "@/lib/tier";
 import { RankPodium } from "@/components/RankPodium";
 import { Empty, PageTitle } from "@/components/ui";
-import { getData } from "@/lib/data";
+import { getData, getRecordItems } from "@/lib/data";
 import { plural, resultLabel } from "@/lib/labels";
 import { ELO_MIN_GAMES, FORM_GAMES, computeElo } from "@/lib/elo";
 import type { RankFilter, RankStats } from "@/lib/ranking";
@@ -29,12 +29,10 @@ import {
 } from "@/lib/ranking";
 import {
   computeRanking,
-  computeRecords,
   computeTeamRanking,
 } from "@/lib/stats";
 import { RankingList } from "@/components/RankingList";
 import { RecordsBoard } from "@/components/RecordsBoard";
-import { recordItems } from "@/lib/recordItems";
 
 export const metadata: Metadata = { title: "Ranking" };
 
@@ -240,7 +238,7 @@ export default async function RankingPage(props: PageProps<"/ranking">) {
       <Empty>Nenhum time sorteado ainda.</Empty>
     );
   } else {
-    const items = recordItems(computeRecords(data));
+    const items = await getRecordItems();
     content = items.length ? (
       <RecordsBoard items={items} />
     ) : (

@@ -1,5 +1,12 @@
 import type { Format, Pairing, ResultCode } from "./tournament";
 
+/** Categorias do mural de recordes. */
+export const RECORD_KINDS = {
+  lenda: { label: "Lenda", page: "Lenda da Copinha" },
+  tempo: { label: "Tempo", page: "Recorde de tempo" },
+  vexame: { label: "Vexame", page: "Vexame da Copinha" },
+};
+
 export const FORMAT_LABELS: Record<Format, string> = {
   grupos: "Grupos + mata-mata",
   liga: "Pontos corridos",

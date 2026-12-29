@@ -25,6 +25,7 @@ import {
   cancelStart,
   endMatch,
   goalsByMatch,
+  listGoals,
   pauseMatch,
   removeGoal,
   reopenMatch,
@@ -45,6 +46,7 @@ import {
   startEdition,
   withdrawEntry,
 } from "@/lib/services";
+import { computeTimeRecords } from "@/lib/timeRecords";
 import { playOrder } from "@/lib/tournament";
 
 const dir = mkdtempSync(join(tmpdir(), "copinha-live-"));
@@ -180,6 +182,32 @@ describe("partida ao vivo", () => {
     expect(matchDuration(done)).toBe(10.5 * 60_000);
     expect(await goalsOf(id, m.id)).toEqual([["home", 3], ["away", 7], ["home", 8]]);
     await expect(endMatch(db, m.id)).rejects.toThrow("não está em andamento");
+  });
+
+  it("o gol marcado ao vivo guarda os segundos para os recordes de tempo", async () => {
+    const id = await start();
+    const [m] = await all(id);
+    await startMatch(db, m.id);
+    wait(0.25);
+    await addGoal(db, m.id, "home");
+    wait(4);
+    await pauseMatch(db, m.id);
+    wait(3);
+    await resumeMatch(db, m.id);
+    wait(2);
+    await addGoal(db, m.id, "away");
+    wait(1);
+    await endMatch(db, m.id);
+    const clocks = async () => {
+      const goals = (await listGoals(db)).filter((g) => g.matchId === m.id);
+      const r = computeTimeRecords(await loadAll(db), goals);
+      return [r.fastestGoal?.clock, r.latestGoal?.clock];
+    };
+    expect(await clocks()).toEqual([15_000, 6.25 * 60_000]);
+    // corrigido à mão, o segundo exato se perde
+    const [first] = (await listGoals(db)).filter((g) => g.matchId === m.id);
+    await setGoalMinute(db, first.id, 2);
+    expect(await clocks()).toEqual([null, 6.25 * 60_000]);
   });
 
   it("desfaz o último gol, cancela o início e ignora o toque repetido em começar", async () => {

@@ -39,6 +39,9 @@ export async function goalsByMatch(db: Db, editionId: number): Promise<Map<numbe
   return map;
 }
 
+/** Todos os gols já marcados, para os recordes de tempo. */
+export const listGoals = (db: Db) => db.select().from(goals).orderBy(goals.id);
+
 async function getMatch(tx: Db, matchId: number): Promise<Match> {
   const [match] = await tx.select().from(matches).where(eq(matches.id, matchId));
   if (!match) throw new UserError("Jogo não encontrado.");
@@ -161,11 +164,12 @@ export async function addGoal(db: Db, matchId: number, side: unknown, minute?: u
     const match = await getMatch(tx, matchId);
     const count = goalCount((await goalsOf(tx, matchId)) as GoalMark[]);
     const segments = segmentsOf(match);
+    const now = Date.now();
     let at: number;
     let period = currentPeriod(segments);
     if (isLive(match)) {
       if (count[side] >= MAX_GOALS) throw new UserError("Gols demais para uma partida só.");
-      at = minuteAt(segments, Date.now());
+      at = minuteAt(segments, now);
     } else if (match.homeScore != null && !match.walkover) {
       const score = side === "home" ? match.homeScore : match.awayScore!;
       if (count[side] >= score)
@@ -173,7 +177,15 @@ export async function addGoal(db: Db, matchId: number, side: unknown, minute?: u
       at = parseMinute(minute);
       period = periodAt(segments, at);
     } else throw new UserError("Comece a partida antes de marcar os gols.");
-    await tx.insert(goals).values({ editionId: match.editionId, matchId, side, minute: at, period });
+    await tx.insert(goals).values({
+      editionId: match.editionId,
+      matchId,
+      side,
+      minute: at,
+      period,
+      // o instante exato, de onde saem os segundos dos recordes de tempo
+      createdAt: new Date(now).toISOString(),
+    });
   });
 }
 
