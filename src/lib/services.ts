@@ -65,13 +65,13 @@ import {
   resolveKnockout,
   validateConfig,
   validateGroupSizes,
-  pastWithdrawal,
+  planWithdrawals,
   withdrawalIsJustAMark,
-  withdrawalPlan,
   type Format,
   type FormatConfig,
   type Pairing,
   type ResultCode,
+  type WithdrawalPick,
 } from "./tournament";
 
 /** Erro com mensagem pensada para aparecer na tela. */
@@ -2448,38 +2448,18 @@ const WALKOVER_LOCKED =
   "Esse jogo terminou em W.O. porque um dos dois saiu. Para lançar o placar, desfaça a saída em Configurações.";
 
 /**
- * Um participante sai da competição com a edição em andamento. Os placares já
- * lançados ficam e os jogos que faltam viram W.O. para os adversários. Com
- * `substitute`, quem já estava classificado (e ainda não jogou o mata-mata) dá
- * a vaga ao próximo da classificação, e os outros confrontos não mudam. Com a
- * edição encerrada, só registra a desistência de quem não jogou o mata-mata:
- * jogos, placares e colocações ficam como estão.
+ * Um ou mais participantes saem da competição com a edição em andamento. Os
+ * placares já lançados ficam e os jogos que faltam viram W.O. para os
+ * adversários. Com `substitute`, quem já estava classificado (e ainda não jogou
+ * o mata-mata) dá a vaga ao próximo da classificação, e os outros confrontos não
+ * mudam. Com a edição encerrada, só registra a desistência de quem não jogou o
+ * mata-mata: jogos, placares e colocações ficam como estão.
  */
-export async function withdrawEntry(
-  db: Db,
-  entryId: number,
-  options: { substitute?: boolean } = {},
-) {
-  const entry = await getEntry(db, entryId);
-  const { editionId } = entry;
+export async function withdrawEntries(db: Db, editionId: number, picks: WithdrawalPick[]) {
+  if (picks.length === 0) throw new UserError("Escolha quem saiu.");
   const edition = await getEdition(db, editionId);
-  if (edition.format !== "manual" && edition.status === "encerrada") {
-    const [entryRows, matchRows] = await Promise.all([
-      db.select().from(entries).where(eq(entries.editionId, editionId)),
-      db.select().from(matches).where(eq(matches.editionId, editionId)),
-    ]);
-    const past = pastWithdrawal(entryRows, matchRows, entryId);
-    if (!past)
-      throw new UserError(
-        "Com a edição encerrada, só dá para registrar a saída de quem se classificou e não jogou o mata-mata.",
-      );
-    await db
-      .update(entries)
-      .set({ withdrawnStage: "mata", replacedBy: past.replacedBy })
-      .where(eq(entries.id, entryId));
-    return;
-  }
-  if (edition.format === "manual" || edition.status !== "andamento")
+  const over = edition.status === "encerrada";
+  if (edition.format === "manual" || (!over && edition.status !== "andamento"))
     throw new UserError(
       "Só dá para registrar a saída com a edição em andamento. Antes da tabela, tire o jogador em Participantes.",
     );
@@ -2488,29 +2468,41 @@ export async function withdrawEntry(
       tx.select().from(entries).where(eq(entries.editionId, editionId)),
       tx.select().from(matches).where(eq(matches.editionId, editionId)),
     ]);
-    const plan = withdrawalPlan(entryRows, matchRows, entryId);
-    if (plan.problem) throw new UserError(plan.problem);
-    let replacedBy: number | null = null;
-    if (options.substitute && plan.stage === "mata") {
-      if (!plan.slot || plan.substituteId == null)
-        throw new UserError("Não há quem entre na vaga dele: registre como W.O.");
-      replacedBy = plan.substituteId;
+    if (picks.some((p) => !entryRows.some((e) => e.id === p.entryId)))
+      throw new UserError("Participante não encontrado nesta edição.");
+    const { problem, steps } = planWithdrawals(entryRows, matchRows, picks, over);
+    if (problem) throw new UserError(problem);
+    for (const { entryId, stage, slot, replacedBy } of steps) {
+      if (!over && stage === "mata" && picks.some((p) => p.entryId === entryId && p.substitute)) {
+        if (!slot || replacedBy == null)
+          throw new UserError("Não há quem entre na vaga dele: registre como W.O.");
+        await tx
+          .update(matches)
+          .set(
+            slot.side === "home"
+              ? { homeEntryId: replacedBy, homeSource: null, betsCloseAt: null, ...NOT_STARTED }
+              : { awayEntryId: replacedBy, awaySource: null, betsCloseAt: null, ...NOT_STARTED },
+          )
+          .where(eq(matches.id, slot.matchId));
+        await dropGoals(tx, slot.matchId);
+      }
       await tx
-        .update(matches)
-        .set(
-          plan.slot.side === "home"
-            ? { homeEntryId: replacedBy, homeSource: null, betsCloseAt: null, ...NOT_STARTED }
-            : { awayEntryId: replacedBy, awaySource: null, betsCloseAt: null, ...NOT_STARTED },
-        )
-        .where(eq(matches.id, plan.slot.matchId));
-      await dropGoals(tx, plan.slot.matchId);
+        .update(entries)
+        .set({ withdrawnStage: stage, replacedBy })
+        .where(eq(entries.id, entryId));
     }
-    await tx
-      .update(entries)
-      .set({ withdrawnStage: plan.stage, replacedBy })
-      .where(eq(entries.id, entryId));
-    await syncEdition(tx, editionId);
+    if (!over) await syncEdition(tx, editionId);
   });
+}
+
+/** Saída de um participante só (ver withdrawEntries). */
+export async function withdrawEntry(
+  db: Db,
+  entryId: number,
+  options: { substitute?: boolean } = {},
+) {
+  const { editionId } = await getEntry(db, entryId);
+  await withdrawEntries(db, editionId, [{ entryId, ...options }]);
 }
 
 /**

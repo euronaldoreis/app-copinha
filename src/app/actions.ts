@@ -413,12 +413,17 @@ export async function setKnockoutAction(_prev: ActionState, fd: FormData) {
   });
 }
 
-/** Um participante sai no meio da edição (com ou sem alguém na vaga dele). */
-export async function withdrawEntryAction(_prev: ActionState, fd: FormData) {
+/** Um ou mais participantes saem no meio da edição (com ou sem alguém na vaga). */
+export async function withdrawEntriesAction(_prev: ActionState, fd: FormData) {
   return run(() =>
-    svc.withdrawEntry(getDb(), id(fd, "entryId"), {
-      substitute: fd.get("slot") === "substituto",
-    }),
+    svc.withdrawEntries(
+      getDb(),
+      id(fd, "editionId"),
+      fd.getAll("entryId").map((value) => ({
+        entryId: Number(value),
+        substitute: fd.get(`slot:${value}`) === "substituto",
+      })),
+    ),
   );
 }
 

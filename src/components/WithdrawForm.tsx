@@ -1,132 +1,182 @@
 "use client";
 
 import { useState } from "react";
-import { undoWithdrawalAction, withdrawEntryAction } from "@/app/actions";
-import { WALKOVER_GOALS } from "@/lib/tournament";
+import { undoWithdrawalAction, withdrawEntriesAction } from "@/app/actions";
+import { joinNames, plural } from "@/lib/labels";
+import {
+  WALKOVER_GOALS,
+  planWithdrawals,
+  type EntryLike,
+  type MatchLike,
+  type WithdrawalStep,
+} from "@/lib/tournament";
 import { ActionForm, SubmitButton } from "./forms";
 
-export interface WithdrawPlayer {
-  entryId: number;
-  name: string;
-  stage: "grupo" | "mata";
-  /** Jogos que faltam e viram W.O. */
-  pending: number;
-  /** Adversário do próximo jogo do mata-mata, se já houver. */
-  opponent: string | null;
-  /** Quem pode entrar na vaga dele no mata-mata. */
-  substitute: string | null;
-  /** Edição já encerrada: só registra, nada muda nos jogos. */
-  past?: boolean;
-}
+type WithdrawEntry = EntryLike & { name: string; replacedBy: number | null };
 
 /**
- * Saída de um jogador no meio da edição: explica o que acontece com os jogos
- * dele e, se ele já estava classificado, deixa escolher entre passar a vaga
- * para o próximo da classificação ou dar o W.O. para o adversário.
+ * Saída de um ou mais jogadores no meio da edição: marca quem saiu, explica o
+ * que acontece com os jogos de cada um e, para quem já estava classificado,
+ * deixa escolher entre passar a vaga ao próximo da classificação ou dar o W.O.
  */
 export function WithdrawForm({
-  players,
+  editionId,
+  entries,
+  matches,
+  canLeave,
   left,
   knockout,
+  over,
 }: {
-  /** Quem ainda está na disputa. */
-  players: WithdrawPlayer[];
+  editionId: number;
+  entries: WithdrawEntry[];
+  matches: MatchLike[];
+  /** Quem ainda pode sair, na ordem da lista. */
+  canLeave: number[];
   /** Quem já saiu. */
   left: { entryId: number; name: string; replacedBy: string | null; justAMark: boolean }[];
   /** A edição tem mata-mata depois dos grupos (ou da liga). */
   knockout: boolean;
+  /** Edição já encerrada: só registra, nada muda nos jogos. */
+  over: boolean;
 }) {
-  const [chosen, setChosen] = useState("");
-  const player = players.find((p) => String(p.entryId) === chosen);
-  const [mode, setMode] = useState<"substituto" | "wo">("substituto");
-  const swap = player?.substitute != null && mode === "substituto";
+  const [marked, setMarked] = useState<number[]>([]);
+  // Quem fica no W.O. mesmo tendo quem entre na vaga.
+  const [walkover, setWalkover] = useState<number[]>([]);
 
-  const walkover = player?.opponent
-    ? `${player.opponent} vence por W.O.`
-    : "O adversário vence por W.O.";
-  const effect = !player
-    ? null
-    : player.past
-      ? `${player.name} se classificou e não jogou o mata-mata; ${player.substitute} entrou na vaga. A tabela passa a mostrar que ${player.name} desistiu. Jogos, placares e colocações não mudam.`
-      : player.stage === "grupo"
-        ? `${
-            player.pending === 0
-              ? "Ele já fez todos os jogos dele"
-              : `${player.pending === 1 ? "O jogo que falta vira vitória do adversário" : `Os ${player.pending} jogos que faltam viram vitória dos adversários`} por W.O. (${WALKOVER_GOALS} a 0)`
-          }. Os placares já lançados continuam. ${player.name} vai para o fim da tabela${
-            knockout ? " e, se fosse se classificar, a vaga fica com o próximo" : ""
-          }.`
-        : player.pending === 0
-          ? `${player.name} não poderá mais ser escolhido para a repescagem.`
-          : swap
-            ? `${player.substitute} joga no lugar de ${player.name}. Os outros confrontos não mudam.`
-            : `${walkover} Os placares já lançados continuam.`;
+  const picked = canLeave.filter((id) => marked.includes(id));
+  const name = (id: number | null) => entries.find((e) => e.id === id)?.name ?? "";
+  const { problem, steps, championId } = planWithdrawals(
+    entries,
+    matches,
+    picked.map((entryId) => ({ entryId, substitute: !walkover.includes(entryId) })),
+    over,
+  );
+  const many = picked.length > 1;
+  const inGroups = steps[0]?.stage === "grupo";
+  // Jogos que faltam entre dois que estão saindo.
+  const between = matches.some(
+    (m) =>
+      m.stage === "grupo" &&
+      m.homeScore == null &&
+      picked.includes(m.homeEntryId!) &&
+      picked.includes(m.awayEntryId!),
+  );
+
+  const effect = (s: WithdrawalStep) => {
+    if (over) return `${name(s.replacedBy)} entrou na vaga.`;
+    if (inGroups)
+      return s.pending === 0
+        ? "Já fez todos os jogos."
+        : `${plural(s.pending, "jogo vira", "jogos viram")} W.O.`;
+    if (s.replacedBy != null) return `${name(s.replacedBy)} entra na vaga.`;
+    if (s.pending === 0) return "Não poderá mais ser escolhido para a repescagem.";
+    if (s.opponentId == null) return "O próximo adversário vence por W.O.";
+    return picked.includes(s.opponentId)
+      ? `Enfrentaria ${name(s.opponentId)}, que também saiu: quem vier depois passa por W.O.`
+      : `${name(s.opponentId)} vence por W.O.`;
+  };
+  const rules = over
+    ? `A tabela passa a mostrar que ${many ? "eles desistiram" : "ele desistiu"}. Jogos, placares e colocações não mudam.`
+    : inGroups
+      ? `No W.O., o adversário vence por ${WALKOVER_GOALS} a 0${
+          between ? "; entre dois que saíram, fica 0 a 0" : ""
+        }. Os placares já lançados continuam. ${many ? "Eles vão" : "Ele vai"} para o fim da tabela${
+          knockout ? ", e a vaga de quem fosse se classificar fica com o próximo" : ""
+        }.`
+      : "Os placares já lançados e os outros confrontos não mudam.";
+  const summary =
+    championId == null ? rules : `${rules} Com isso, ${name(championId)} já é o campeão.`;
+  const names = joinNames(picked.map(name));
+  const details = inGroups ? "" : `${steps.map((s) => `${name(s.entryId)}: ${effect(s)}`).join(" ")} `;
 
   return (
     <div className="flex flex-col gap-4">
-      {players.length > 0 && (
+      {canLeave.length > 0 && (
         <ActionForm
           // recomeça depois de cada saída
           key={left.map((l) => l.entryId).join(",")}
-          action={withdrawEntryAction}
+          action={withdrawEntriesAction}
           className="flex flex-col gap-3"
         >
-          <label>
-            <span className="label">Quem saiu</span>
-            <select
-              name="entryId"
-              className="field"
-              value={player ? chosen : ""}
-              onChange={(e) => {
-                setChosen(e.target.value);
-                setMode("substituto");
-              }}
-              required
-            >
-              <option value="">Escolha o jogador</option>
-              {players.map((p) => (
-                <option key={p.entryId} value={p.entryId}>
-                  {p.name}
-                </option>
+          <input type="hidden" name="editionId" value={editionId} />
+          <fieldset>
+            <legend className="label">Quem saiu (um ou mais)</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {canLeave.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={marked.includes(id)}
+                  onClick={() =>
+                    setMarked((list) =>
+                      list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
+                    )
+                  }
+                  className="chip max-w-full"
+                >
+                  <span className="truncate">{name(id)}</span>
+                </button>
               ))}
-            </select>
-          </label>
-          {player?.substitute && !player.past && (
-            <fieldset>
-              <legend className="label">A vaga no mata-mata</legend>
-              <div className="flex flex-wrap gap-1">
-                {(
-                  [
-                    ["substituto", `Entra ${player.substitute}, o próximo`],
-                    ["wo", "W.O. para o adversário"],
-                  ] as const
-                ).map(([value, text]) => (
-                  <label
-                    key={value}
-                    className="chip cursor-pointer has-checked:bg-wash has-checked:font-semibold has-checked:text-ink"
-                  >
-                    <input
-                      type="radio"
-                      name="slot"
-                      value={value}
-                      checked={mode === value}
-                      onChange={() => setMode(value)}
-                      className="sr-only"
-                    />
-                    {text}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            </div>
+          </fieldset>
+          {picked.length > 0 && !problem && (
+            <ul className="flex flex-col gap-3">
+              {steps.map((s) => (
+                <li key={s.entryId}>
+                  <input type="hidden" name="entryId" value={s.entryId} />
+                  <input
+                    type="hidden"
+                    name={`slot:${s.entryId}`}
+                    value={s.replacedBy != null ? "substituto" : "wo"}
+                  />
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="min-w-0 truncate font-black">{name(s.entryId)}</span>
+                    <span className="text-body text-muted">{effect(s)}</span>
+                  </p>
+                  {!over && s.substituteId != null && (
+                    <span
+                      role="group"
+                      aria-label={`Vaga de ${name(s.entryId)}`}
+                      className="mt-1.5 flex flex-wrap gap-1.5"
+                    >
+                      {[
+                        { wo: false, text: `Entra ${name(s.substituteId)}` },
+                        { wo: true, text: "W.O." },
+                      ].map(({ wo, text }) => (
+                        <button
+                          key={text}
+                          type="button"
+                          aria-pressed={walkover.includes(s.entryId) === wo}
+                          onClick={() =>
+                            setWalkover((list) => [
+                              ...list.filter((x) => x !== s.entryId),
+                              ...(wo ? [s.entryId] : []),
+                            ])
+                          }
+                          className="chip max-w-full"
+                        >
+                          <span className="truncate">{text}</span>
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
-          {effect && <p className="text-body text-muted">{effect}</p>}
-          {player && (
+          {picked.length > 0 && (
+            <p className={`text-body ${problem ? "text-danger" : "text-muted"}`}>
+              {problem ?? summary}
+            </p>
+          )}
+          {picked.length > 0 && !problem && (
             <div>
               <SubmitButton
                 className="btn btn-danger"
-                confirm={`Registrar a saída de ${player.name}? ${effect}`}
+                confirm={`Registrar a saída de ${names}? ${details}${summary}`}
               >
-                Registrar saída
+                {many ? `Registrar ${picked.length} saídas` : "Registrar saída"}
               </SubmitButton>
             </div>
           )}
