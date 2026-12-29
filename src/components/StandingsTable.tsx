@@ -4,6 +4,8 @@ import type { EntryView } from "@/lib/services";
 import type { StandingRow } from "@/lib/tournament";
 import { Avatar } from "./Avatar";
 import { LeftStamp } from "./LeftStamp";
+import { VacancyTag } from "./VacancyTag";
+import { SwapIcon } from "./icons";
 
 // Colunas que, no celular, só aparecem na visualização completa (StandingsToggle).
 const wide = "st-wide hidden sm:table-cell";
@@ -12,29 +14,38 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 /**
  * Classificação de um grupo, no estilo de placar de jogo: faixa com o nome
  * do grupo e a regra, e uma linha por jogador com a posição em círculo
- * (verde para quem avança). No celular ficam só pontos, jogos e saldo, a não
- * ser na visualização completa.
+ * (verde para quem avança). Se alguém desistiu já classificado, o verde passa
+ * para quem ficou com a vaga, e o rodapé explica a troca. No celular ficam só
+ * pontos, jogos e saldo, a não ser na visualização completa.
  */
 export function StandingsTable({
   rows,
   entries,
-  qualifying,
+  advancing,
+  vacancies,
   title,
   note,
 }: {
   rows: StandingRow[];
   entries: Map<number, EntryView>;
-  /** Quantos primeiros colocados avançam (círculo verde). */
-  qualifying: number;
+  /** Quem avança (círculo verde). */
+  advancing: Set<number>;
+  /** Quem entrou na vaga de quem: id do substituto -> quem saiu. */
+  vacancies: Map<number, EntryView>;
   /** Nome na faixa de cima (ex.: "Grupo A"). */
   title: string;
   /** Regra na faixa de cima, em dourado (ex.: "Os 2 primeiros avançam"). */
   note?: string;
 }) {
+  const swaps = rows.flatMap((row) => {
+    const out = entries.get(row.entryId);
+    const into = out?.withdrawnStage && entries.get(out.replacedBy ?? -1);
+    return out && into ? [{ out, into }] : [];
+  });
   return (
     <section className="group-card" aria-label={title}>
       <header className="group-card-head">
-        <h3 className="font-pixel text-[20px] uppercase leading-none">
+        <h3 className="shrink-0 font-pixel text-[20px] uppercase leading-none">
           {title}
         </h3>
         {note && (
@@ -72,10 +83,11 @@ export function StandingsTable({
         </thead>
         <tbody>
           {rows.map((row, i) => {
+            const gone = vacancies.get(row.entryId);
             const entry = entries.get(row.entryId);
             if (!entry) return null;
             const left = entry.withdrawnStage != null;
-            const up = i < qualifying && entry.withdrawnStage !== "grupo";
+            const up = advancing.has(row.entryId);
             return (
               <tr
                 key={row.entryId}
@@ -103,7 +115,9 @@ export function StandingsTable({
                         size={34}
                       />
                     </span>
-                    <span className={`min-w-0 ${left ? "left-faded" : ""}`}>
+                    <span
+                      className={`min-w-0 ${left ? "left-faded" : ""} ${gone ? "flex-1 py-1.5" : ""}`}
+                    >
                       <span className="block truncate text-name font-black leading-tight">
                         {entry.player.name}
                       </span>
@@ -112,6 +126,7 @@ export function StandingsTable({
                           {entry.team.name}
                         </span>
                       )}
+                      {gone && <VacancyTag name={gone.player.name} />}
                     </span>
                     {left && <LeftStamp className="is-row" />}
                   </Link>
@@ -129,6 +144,19 @@ export function StandingsTable({
           })}
         </tbody>
       </table>
+      {swaps.length > 0 && (
+        <footer className="group-swaps">
+          {swaps.map(({ out, into }) => (
+            <p key={out.id}>
+              <SwapIcon width={18} height={18} className="shrink-0" />
+              <span>
+                <b>{out.player.name}</b> desistiu antes do mata-mata, e{" "}
+                <b>{into.player.name}</b> ficou com a vaga.
+              </span>
+            </p>
+          ))}
+        </footer>
+      )}
     </section>
   );
 }

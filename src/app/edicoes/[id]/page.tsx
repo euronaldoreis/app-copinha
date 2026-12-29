@@ -59,11 +59,13 @@ import {
 } from "@/lib/services";
 import { computeElo, type Elo } from "@/lib/elo";
 import {
+  advancingEntries,
   hasScore,
   knockoutRounds,
   playOrder,
   standingsByGroup,
   validateConfig,
+  vacancies,
   type Format,
 } from "@/lib/tournament";
 
@@ -318,6 +320,12 @@ function Tournament({
   const tabs: TabItem[] = [];
 
   if (tables.length > 0) {
+    const advancing = advancingEntries(
+      tables,
+      entries,
+      edition.qualifiers === 0 ? 1 : full,
+    );
+    const swaps = vacancies(entries);
     tabs.push({
       id: "grupos",
       label: edition.format === "liga" ? "Classificação" : "Grupos",
@@ -337,7 +345,8 @@ function Tournament({
                   note={groupNote}
                   rows={t.rows}
                   entries={entryById}
-                  qualifying={edition.qualifiers === 0 ? 1 : full}
+                  advancing={advancing}
+                  vacancies={swaps}
                 />
               ))}
             </div>

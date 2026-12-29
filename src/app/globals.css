@@ -4030,6 +4030,62 @@ fieldset label:has(input[type="radio"]:checked) {
     background: #0a1a52;
   }
 }
+/* Quem entrou na vaga de quem desistiu, e a explicação no pé do grupo. */
+.vacancy-box {
+  display: block;
+  container-type: inline-size;
+}
+@container (max-width: 124px) {
+  .vacancy-label {
+    display: none;
+  }
+}
+.vacancy-tag {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  background: #d9f5d0;
+  color: #1c6420;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+.group-swaps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 14px;
+  border-top: 2px solid #c9d6f2;
+  background: #eef3fd;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #3b4f86;
+}
+.group-swaps p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.group-swaps svg {
+  color: #237a26;
+}
+.group-swaps b {
+  font-weight: 900;
+  color: #0a1a52;
+}
+.edition-tv .vacancy-box {
+  flex-shrink: 0;
+  container-type: normal;
+}
+.edition-tv .vacancy-tag {
+  margin: 0;
+  font-size: 0.68em;
+}
 /* Quem saiu da competição: carimbo por cima e o resto esmaecido (LeftStamp). */
 .left-faded,
 .edition-tv .is-left .edition-tv-who > span > :not(.left-stamp),

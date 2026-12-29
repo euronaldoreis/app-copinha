@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { ChanceBar } from "@/components/ChanceBar";
 import { LeftStamp } from "@/components/LeftStamp";
+import { VacancyTag } from "@/components/VacancyTag";
 import { TeamShield } from "@/components/TeamShield";
 import { TvResultFlash, type FlashResult } from "@/components/TvResultFlash";
 import { TvMatchIntro, type IntroMatch, type IntroSide } from "@/components/TvMatchIntro";
@@ -38,11 +39,13 @@ import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
 import { computeRanking, computeRivalry } from "@/lib/stats";
 import {
+  advancingEntries,
   groupStageComplete,
   hasScore,
   knockoutRounds,
   playOrder,
   standingsByGroup,
+  vacancies,
 } from "@/lib/tournament";
 
 export const metadata: Metadata = { title: "TV da edição" };
@@ -329,6 +332,9 @@ export default async function EditionTvPage(
         ? Math.floor(direct / tables.length)
         : 0;
 
+  const inZone = advancingEntries(tables, entries, advancing);
+  const swaps = vacancies(entries);
+
   const renderTable = (t: (typeof tables)[number], title: string) => (
     <section key={t.label} className="edition-tv-table">
       <h2 className="edition-tv-heading">{title}</h2>
@@ -348,7 +354,7 @@ export default async function EditionTvPage(
             return (
               <tr
                             key={r.entryId}
-                            className={`anim-row ${i < advancing && e.withdrawnStage !== "grupo" ? "is-in" : ""} ${e.withdrawnStage ? "is-left" : ""}`}
+                            className={`anim-row ${inZone.has(r.entryId) ? "is-in" : ""} ${e.withdrawnStage ? "is-left" : ""}`}
                             style={{ "--i": i } as CSSProperties}
                           >
                 <td className="edition-tv-pos num">{i + 1}</td>
@@ -358,6 +364,9 @@ export default async function EditionTvPage(
                       <TeamShield team={e.team.name} size={24} />
                     )}
                     <span className="truncate">{e.player.name}</span>
+                    {swaps.has(r.entryId) && (
+                      <VacancyTag name={swaps.get(r.entryId)!.player.name} />
+                    )}
                     {e.withdrawnStage && <LeftStamp className="is-row" />}
                   </span>
                 </td>
