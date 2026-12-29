@@ -1283,6 +1283,33 @@ export function playOrder<M extends Orderable>(format: string, matches: M[]) {
   return out;
 }
 
+/**
+ * Até onde chegou cada um que já teve o destino decidido no mata-mata (quem
+ * perdeu, quem jogou o 3º lugar e os finalistas). Quem ainda joga não aparece.
+ */
+export function knockoutExits(matches: MatchLike[]): Map<number, ResultCode> {
+  const exits = new Map<number, ResultCode>();
+  const totalRounds = knockoutRounds(matches);
+  const byRoundSize: Record<number, ResultCode> = {
+    2: "vice",
+    4: "semifinal",
+    8: "quartas",
+    16: "oitavas",
+  };
+  for (const m of matches) {
+    const loser = matchLoser(m);
+    if (m.stage !== "mata" || loser == null) continue;
+    exits.set(loser, byRoundSize[2 ** (totalRounds - m.round + 1)] ?? "eliminado");
+    if (m.round === totalRounds) exits.set(matchWinner(m)!, "campeao");
+  }
+  const third = matches.find((m) => m.stage === "terceiro");
+  if (third && matchWinner(third) != null) {
+    exits.set(matchWinner(third)!, "terceiro");
+    exits.set(matchLoser(third)!, "quarto");
+  }
+  return exits;
+}
+
 /** Colocações finais. `finished` só é verdadeiro quando o campeão está definido. */
 export function computeResults(
   raw: FormatConfig,
@@ -1322,24 +1349,7 @@ export function computeResults(
         : "eliminado";
   for (const e of entries) results.set(e.id, base);
 
-  const byRoundSize: Record<number, ResultCode> = {
-    4: "semifinal",
-    8: "quartas",
-    16: "oitavas",
-  };
-  for (const m of matches) {
-    if (m.stage !== "mata" || m.round === totalRounds) continue;
-    const loser = matchLoser(m);
-    if (loser == null) continue;
-    const size = 2 ** (totalRounds - m.round + 1);
-    results.set(loser, byRoundSize[size] ?? "eliminado");
-  }
-  if (third) {
-    results.set(matchWinner(third)!, "terceiro");
-    results.set(matchLoser(third)!, "quarto");
-  }
-  results.set(matchWinner(final)!, "campeao");
-  results.set(matchLoser(final)!, "vice");
+  for (const [id, code] of knockoutExits(matches)) results.set(id, code);
   return { finished: true, results };
 }
 

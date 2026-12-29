@@ -53,6 +53,15 @@ export const RESULT_LABELS: Record<ResultCode, string> = {
   participou: "Participou",
 };
 
+/** Nome curto da colocação, para a linha da classificação geral. */
+export const RESULT_SHORT: Partial<Record<ResultCode, string>> = {
+  vice: "Vice",
+  quartas: "Quartas",
+  oitavas: "Oitavas",
+  eliminado: "Mata-mata",
+  grupos: "Grupos",
+};
+
 /** Ordem de importância das colocações (menor = melhor). */
 export const RESULT_ORDER: ResultCode[] = [
   "campeao",
