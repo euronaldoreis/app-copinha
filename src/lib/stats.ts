@@ -168,6 +168,11 @@ export interface HeadToHead extends Record_ {
   opponent: Player;
 }
 
+/** Quantas copinhas cada jogador ganhou. */
+export function titlesByPlayer(data: AllData): Map<number, number> {
+  return new Map(computeRanking(data).map((r) => [r.player.id, r.titles]));
+}
+
 /** Retrospecto de um jogador contra cada adversário que já enfrentou. */
 export function computeHeadToHead(data: AllData, playerId: number) {
   const entryById = new Map(data.entries.map((e) => [e.id, e]));

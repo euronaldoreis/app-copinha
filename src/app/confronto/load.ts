@@ -1,7 +1,7 @@
 import type { Player } from "@/db/schema";
 import { getData } from "@/lib/data";
 import { plural } from "@/lib/labels";
-import { computeRivalry, type Rivalry } from "@/lib/stats";
+import { computeRivalry, titlesByPlayer, type Rivalry } from "@/lib/stats";
 
 const idOf = (v: string | string[] | undefined) =>
   typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null;
@@ -12,13 +12,19 @@ export async function sortedPlayers() {
   return [...data.players].sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
 }
 
-/** O par do endereço e o retrospecto entre eles (null se o par não vale). */
+/** O par do endereço, o retrospecto entre eles e os títulos de cada um (null se o par não vale). */
 export async function loadRivalry(rawA: string | string[] | undefined, rawB: string | string[] | undefined) {
   const data = await getData();
   const a = data.players.find((p) => p.id === idOf(rawA));
   const b = data.players.find((p) => p.id === idOf(rawB));
   if (!a || !b || a.id === b.id) return null;
-  return { a, b, rivalry: computeRivalry(data, a.id, b.id) };
+  const titles = titlesByPlayer(data);
+  return {
+    a,
+    b,
+    rivalry: computeRivalry(data, a.id, b.id),
+    titles: { a: titles.get(a.id) ?? 0, b: titles.get(b.id) ?? 0 },
+  };
 }
 
 export { idOf };

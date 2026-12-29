@@ -181,6 +181,7 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
   const tier = tierOf(stats.bestResult, stats.titles);
   const highlight = cardHighlight(tier, stats);
   const rivals = computeHeadToHead(data, player.id);
+  const titles = new Map(ranking.map((r) => [r.player.id, r.titles]));
   // Força: a atual, a posição entre quem já firmou e a evolução jogo a jogo.
   const elo = computeElo(data);
   const strength = elo.history(player.id);
@@ -528,9 +529,21 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
                     <td className="w-full max-w-0">
                       <Link
                         href={`/confronto/${player.id}/${r.opponent.id}`}
-                        className="block truncate text-name font-semibold"
+                        className="flex flex-col items-start text-name font-semibold leading-tight min-[360px]:flex-row min-[360px]:items-center min-[360px]:gap-2"
                       >
-                        {r.opponent.name}
+                        <span className="max-w-full truncate">{r.opponent.name}</span>
+                        {!!titles.get(r.opponent.id) && (
+                          <span
+                            className="mr-2.5 flex shrink-0 items-center gap-0.5 text-[13px] font-black text-accent"
+                            title={plural(titles.get(r.opponent.id)!, "título", "títulos")}
+                          >
+                            <TrophyIcon width={14} height={14} />
+                            {titles.get(r.opponent.id)}
+                            <span className="sr-only">
+                              {titles.get(r.opponent.id) === 1 ? "título" : "títulos"}
+                            </span>
+                          </span>
+                        )}
                       </Link>
                     </td>
                     <td className="num px-1.5 text-right">{r.played}</td>
