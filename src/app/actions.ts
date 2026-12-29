@@ -422,6 +422,7 @@ export async function withdrawEntriesAction(_prev: ActionState, fd: FormData) {
       fd.getAll("entryId").map((value) => ({
         entryId: Number(value),
         substitute: fd.get(`slot:${value}`) === "substituto",
+        missed: Number(fd.get(`missed:${value}`)) || undefined,
       })),
     ),
   );

@@ -1,7 +1,7 @@
 // Operações de leitura e escrita no banco. Não dependem do Next.js, então
 // podem ser exercitadas direto nos testes.
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, eq, inArray, isNotNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   betHandouts,
@@ -2452,8 +2452,8 @@ const WALKOVER_LOCKED =
  * placares já lançados ficam e os jogos que faltam viram W.O. para os
  * adversários. Com `substitute`, quem já estava classificado (e ainda não jogou
  * o mata-mata) dá a vaga ao próximo da classificação, e os outros confrontos não
- * mudam. Com a edição encerrada, só registra a desistência de quem não jogou o
- * mata-mata: jogos, placares e colocações ficam como estão.
+ * mudam. Com a edição encerrada, só registra a desistência: os jogos que ele não
+ * fez passam a valer como W.O., e placares e colocações ficam como estão.
  */
 export async function withdrawEntries(db: Db, editionId: number, picks: WithdrawalPick[]) {
   if (picks.length === 0) throw new UserError("Escolha quem saiu.");
@@ -2472,7 +2472,16 @@ export async function withdrawEntries(db: Db, editionId: number, picks: Withdraw
       throw new UserError("Participante não encontrado nesta edição.");
     const { problem, steps } = planWithdrawals(entryRows, matchRows, picks, over);
     if (problem) throw new UserError(problem);
-    for (const { entryId, stage, slot, replacedBy } of steps) {
+    for (const { entryId, stage, slot, replacedBy, missed } of steps) {
+      for (const matchId of missed)
+        await tx
+          .update(matches)
+          .set({
+            walkover: true,
+            // O horário fica: é o que diz, ao desfazer, que o placar já existia.
+            playedAt: matchRows.find((m) => m.id === matchId)?.playedAt ?? new Date().toISOString(),
+          })
+          .where(eq(matches.id, matchId));
       if (!over && stage === "mata" && picks.some((p) => p.entryId === entryId && p.substitute)) {
         if (!slot || replacedBy == null)
           throw new UserError("Não há quem entre na vaga dele: registre como W.O.");
@@ -2505,6 +2514,14 @@ export async function withdrawEntry(
   await withdrawEntries(db, editionId, [{ entryId, ...options }]);
 }
 
+/** Jogos de alguém que viraram W.O. depois de a edição acabar (ver withdrawEntries). */
+const pastWalkoverOf = (entryId: number) =>
+  and(
+    eq(matches.walkover, true),
+    isNotNull(matches.playedAt),
+    or(eq(matches.homeEntryId, entryId), eq(matches.awayEntryId, entryId)),
+  );
+
 /**
  * Desfaz a saída: os W.O. dele voltam a ser jogos por jogar e, se alguém tinha
  * entrado na vaga, ela volta para ele. Recusa se isso apagaria o placar de
@@ -2514,6 +2531,27 @@ export async function undoWithdrawal(db: Db, entryId: number) {
   const entry = await getEntry(db, entryId);
   if (!entry.withdrawnStage) throw new UserError("Esse participante não saiu da competição.");
   const { editionId, replacedBy } = entry;
+  // Saída lançada depois de a edição acabar: os W.O. já tinham placar, que volta
+  // a valer como o de um jogo comum.
+  if (entry.withdrawnStage === "grupo") {
+    const past = await db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(and(eq(matches.editionId, editionId), pastWalkoverOf(entryId)));
+    if (past.length > 0) {
+      await db.transaction(async (tx) => {
+        await tx
+          .update(matches)
+          .set({ walkover: false })
+          .where(and(eq(matches.editionId, editionId), pastWalkoverOf(entryId)));
+        await tx
+          .update(entries)
+          .set({ withdrawnStage: null, replacedBy: null })
+          .where(eq(entries.id, entryId));
+      });
+      return;
+    }
+  }
   // Edição encerrada e sem W.O. dele: tira só a marca, os jogos não mudam.
   if ((await getEdition(db, editionId)).status === "encerrada") {
     const [entryRows, matchRows] = await Promise.all([

@@ -101,7 +101,16 @@ export default async function EditionSettingsPage(
       entryId: e.id,
       name: e.player.name,
       replacedBy: nameOf(e.replacedBy),
-      justAMark: over && withdrawalIsJustAMark(entries, matches, e.id, null),
+      justAMark:
+        over &&
+        (withdrawalIsJustAMark(entries, matches, e.id, null) ||
+          (e.withdrawnStage === "grupo" &&
+            matches.some(
+              (m) =>
+                m.walkover &&
+                m.playedAt != null &&
+                (m.homeEntryId === e.id || m.awayEntryId === e.id),
+            ))),
     }));
 
   return (
