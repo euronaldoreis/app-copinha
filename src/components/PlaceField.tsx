@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PLACE_MAX, suggestPlaces } from "@/lib/places";
 import { Combobox } from "./Combobox";
-import { PinIcon } from "./icons";
+import { StadiumIcon } from "./icons";
 
 const MAX = 8;
 
@@ -38,7 +38,7 @@ export function PlaceField({
             value: p,
             content: (
               <>
-                <PinIcon width={18} height={18} className="shrink-0 text-accent" />
+                <StadiumIcon width={18} height={18} className="shrink-0 text-accent" />
                 <span className="min-w-0 flex-1 truncate">{p}</span>
               </>
             ),

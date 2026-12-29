@@ -4,7 +4,7 @@ import { FORMAT_LABELS, STATUS_LABELS, formatDate } from "@/lib/labels";
 import type { Format } from "@/lib/tournament";
 import { Arcade } from "./Arcade";
 import { Elapsed } from "./Elapsed";
-import { PinIcon } from "./icons";
+import { StadiumIcon } from "./icons";
 import { Ball3D, Trophy3D } from "./icons3d";
 
 interface HeaderEdition {
@@ -106,7 +106,7 @@ export function EditionHeader({
             {manual ? formatName : STATUS_LABELS[edition.status]}
             {edition.place && (
               <b>
-                <PinIcon width={14} height={14} />
+                <StadiumIcon width={16} height={16} />
                 <span className="truncate">{edition.place}</span>
               </b>
             )}
