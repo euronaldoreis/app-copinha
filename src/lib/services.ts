@@ -37,8 +37,7 @@ import catalog from "../../scripts/times.json";
 import { CLOSE_MS, FIRST_CLOSE_MS } from "./bets";
 import { segmentsOf } from "./live";
 import { editionTimes, fromLocalInput, toLocalInput } from "./duration";
-import { RESULT_ORDER } from "./labels";
-import { overallStandings } from "./overall";
+import { RESULT_ORDER, resultRank } from "./labels";
 import { PLACE_MAX, isSamePlace, knownPlaces, samePlace } from "./places";
 import {
   BANS_PER_PLAYER,
@@ -52,6 +51,7 @@ import { PHOTO_MAX_BYTES, isUploadedPhoto, photoPath } from "./photo";
 import { parseAvatar, type AvatarLook } from "./sprite";
 import type { AllData } from "./stats";
 import {
+  computeStandings,
   GROUP_LABELS,
   isEditableSlot,
   knockoutRounds,
@@ -739,11 +739,15 @@ export function choiceTurnOrder(data: AllData, editionId: number) {
   let finish: number[] = [];
   if (previous) {
     const prevEntries = data.entries.filter((e) => e.editionId === previous.id);
-    const playerOf = new Map(prevEntries.map((e) => [e.id, e.playerId]));
-    finish = overallStandings(
+    const entryOf = new Map(prevEntries.map((e) => [e.id, e]));
+    const rank = (entryId: number) => resultRank(entryOf.get(entryId)?.result);
+    // sort é estável: na mesma fase fica a ordem da campanha
+    finish = computeStandings(
       prevEntries,
       data.matches.filter((m) => m.editionId === previous.id),
-    ).map((row) => playerOf.get(row.entryId)!);
+    )
+      .sort((a, b) => rank(a.entryId) - rank(b.entryId))
+      .map((row) => entryOf.get(row.entryId)!.playerId);
   }
   const participants = data.entries.filter((e) => e.editionId === editionId);
   return { previous, order: turnOrder(participants, finish) };

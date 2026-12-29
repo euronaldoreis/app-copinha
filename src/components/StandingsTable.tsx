@@ -23,7 +23,7 @@ export function StandingsTable({
   entries,
   advancing,
   vacancies,
-  stages,
+  showGroup = false,
   title,
   note,
 }: {
@@ -32,19 +32,15 @@ export function StandingsTable({
   /** Quem avança (círculo verde). */
   advancing: Set<number>;
   /** Quem entrou na vaga de quem: id do substituto -> quem saiu. */
-  vacancies?: Map<number, EntryView>;
-  /**
-   * Classificação geral: até onde cada um chegou, antes do nome do time. Com
-   * ela, os três primeiros de uma edição encerrada levam ouro, prata e bronze.
-   */
-  stages?: Map<number, string>;
+  vacancies: Map<number, EntryView>;
+  /** Classificação geral: o grupo de cada um, antes do nome do time. */
+  showGroup?: boolean;
   /** Nome na faixa de cima (ex.: "Grupo A"). */
   title: string;
   /** Regra na faixa de cima, em dourado (ex.: "Os 2 primeiros avançam"). */
   note?: string;
 }) {
-  const medals = [...entries.values()].some((e) => e.result);
-  const swaps = (vacancies ? rows : []).flatMap((row) => {
+  const swaps = rows.flatMap((row) => {
     const out = entries.get(row.entryId);
     const into = out?.withdrawnStage && entries.get(out.replacedBy ?? -1);
     return out && into ? [{ out, into }] : [];
@@ -90,10 +86,10 @@ export function StandingsTable({
         </thead>
         <tbody>
           {rows.map((row, i) => {
-            const gone = vacancies?.get(row.entryId);
-            const stage = stages?.get(row.entryId);
+            const gone = vacancies.get(row.entryId);
             const entry = entries.get(row.entryId);
             if (!entry) return null;
+            const group = showGroup && entry.groupLabel;
             const left = entry.withdrawnStage != null;
             const up = advancing.has(row.entryId);
             return (
@@ -104,8 +100,8 @@ export function StandingsTable({
               >
                 <td className="text-center">
                   <span
-                    className={`group-pos ${up ? "group-pos-up" : ""} ${stages && medals && i < 3 ? `group-pos-${i + 1}` : ""} ${left ? "left-faded" : ""}`}
-                    title={up ? (stages ? "Na disputa" : "Zona de classificação") : undefined}
+                    className={`group-pos ${up ? "group-pos-up" : ""} ${left ? "left-faded" : ""}`}
+                    title={up ? "Zona de classificação" : undefined}
                   >
                     {i + 1}
                   </span>
@@ -129,12 +125,12 @@ export function StandingsTable({
                       <span className="block truncate text-name font-black leading-tight">
                         {entry.player.name}
                       </span>
-                      {(stage || entry.team) && (
+                      {(group || entry.team) && (
                         <span className="group-team block truncate text-[13px]">
-                          {stage && <b className="group-stage">{stage}</b>}
+                          {group && <b className="group-of">Grupo {group}</b>}
                           {entry.team && (
-                            <span className={stage ? "group-stage-team" : ""}>
-                              {stage && " · "}
+                            <span className={group ? "group-of-team" : ""}>
+                              {group && " · "}
                               {entry.team.name}
                             </span>
                           )}

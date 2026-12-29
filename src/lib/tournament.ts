@@ -774,6 +774,17 @@ export function standingsByGroup(entries: EntryLike[], matches: MatchLike[]) {
   }));
 }
 
+/**
+ * Classificação geral: os jogadores de todos os grupos numa tabela só, com os
+ * mesmos critérios. Conta só a fase de grupos; o mata-mata não soma pontos.
+ */
+export function overallStandings(entries: EntryLike[], matches: MatchLike[]) {
+  return computeStandings(
+    entries,
+    matches.filter((m) => m.stage === "grupo"),
+  );
+}
+
 type Leaver = Pick<EntryLike, "id" | "withdrawnStage"> & { replacedBy: number | null };
 
 /** Quem entrou na vaga de quem: id do substituto -> quem saiu. */
@@ -1287,7 +1298,7 @@ export function playOrder<M extends Orderable>(format: string, matches: M[]) {
  * Até onde chegou cada um que já teve o destino decidido no mata-mata (quem
  * perdeu, quem jogou o 3º lugar e os finalistas). Quem ainda joga não aparece.
  */
-export function knockoutExits(matches: MatchLike[]): Map<number, ResultCode> {
+function knockoutExits(matches: MatchLike[]): Map<number, ResultCode> {
   const exits = new Map<number, ResultCode>();
   const totalRounds = knockoutRounds(matches);
   const byRoundSize: Record<number, ResultCode> = {

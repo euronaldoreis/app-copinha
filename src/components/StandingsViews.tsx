@@ -5,16 +5,14 @@ import { PeopleIcon, PodiumIcon } from "./icons";
 import { StandingsToggle } from "./StandingsToggle";
 
 /**
- * Duas formas de ver a classificação: a tabela de cada grupo (ou da liga) e a
- * geral, com todos os jogadores numa lista só.
+ * Duas formas de ver a fase de grupos: a tabela de cada grupo e a geral, com
+ * todos os jogadores numa lista só.
  */
 export function StandingsViews({
   groups,
-  groupsLabel,
   overall,
 }: {
   groups: ReactNode;
-  groupsLabel: string;
   overall: ReactNode;
 }) {
   const [mode, setMode] = useState<"grupos" | "geral">("grupos");
@@ -29,7 +27,7 @@ export function StandingsViews({
             className="gap-1.5"
           >
             <PeopleIcon width={18} height={18} className="hidden min-[370px]:block" />
-            {groupsLabel}
+            Grupos
           </button>
           <button
             type="button"
