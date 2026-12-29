@@ -29,6 +29,8 @@ import {
   planWithdrawals,
   resolveKnockout,
   computeResults,
+  pastWalkovers,
+  playOrder,
   standingsByGroup,
   withdrawalPlan,
   type EntryLike,
@@ -511,6 +513,91 @@ describe("saída registrada com a edição encerrada", () => {
     expect((await view(id)).edition.status).toBe("encerrada");
     await undoWithdrawal(db, final.homeEntryId!);
     expect((await view(id)).edition.status).toBe("andamento");
+  });
+});
+
+describe("saída nos grupos registrada com a edição encerrada", () => {
+  /**
+   * Como o Taka na Copinha 18: não fez o fim da fase de grupos e o adversário
+   * levou por 1 a 0, lançado como placar comum. Sai quem perde todas.
+   */
+  async function finished(missed: number, config: Partial<FormatConfig> = {}, players = 8) {
+    const id = await edition({ pairing: "cruzado", ...config }, players);
+    const quitter = Math.max(...(await view(id)).entries.map((e) => e.id));
+    const mine = playOrder("grupos", (await view(id)).matches)
+      .map((p) => p.match)
+      .filter((m) => m.stage === "grupo" && has(m, quitter));
+    const lost = mine.slice(mine.length - missed).reverse();
+    for (const m of lost) {
+      const home = m.homeEntryId === quitter;
+      await saveMatchResult(db, m.id, { homeScore: home ? 0 : 1, awayScore: home ? 1 : 0 });
+    }
+    await play(id);
+    const v = await view(id);
+    expect(v.edition.status).toBe("encerrada");
+    return { id, quitter, lost: lost.map((m) => m.id), v };
+  }
+  const missable = (v: Awaited<ReturnType<typeof view>>, entryId: number) =>
+    pastWalkovers(v.entries, v.matches, entryId);
+
+  it("o último jogo vira W.O. sem mudar placar, tabela nem colocação", async () => {
+    const { id, quitter, lost, v: before } = await finished(1);
+    expect(missable(before, quitter)).toEqual(lost);
+    const tables = standingsByGroup(before.entries, before.matches);
+    const rival = before.matches.find((m) => m.id === lost[0])!;
+    const rivalId = rival.homeEntryId === quitter ? rival.awayEntryId! : rival.homeEntryId!;
+    const played = async (entryId: number) => {
+      const playerId = before.entries.find((e) => e.id === entryId)!.playerId;
+      return computeRanking(await loadAll(db)).find((r) => r.player.id === playerId)!.played;
+    };
+    const [q0, r0] = [await played(quitter), await played(rivalId)];
+
+    await withdrawEntry(db, quitter);
+    const after = await view(id);
+    expect(after.matches).toEqual(
+      before.matches.map((m) => (m.id === lost[0] ? { ...m, walkover: true } : m)),
+    );
+    expect(after.edition).toEqual(before.edition);
+    expect(after.entries).toEqual(
+      before.entries.map((e) => (e.id === quitter ? { ...e, withdrawnStage: "grupo" } : e)),
+    );
+    expect(standingsByGroup(after.entries, after.matches)).toEqual(tables);
+    // O jogo não aconteceu: sai das estatísticas dos dois.
+    expect([await played(quitter), await played(rivalId)]).toEqual([q0 - 1, r0 - 1]);
+    // Recalcular a edição não mexe em mais nada.
+    expect(resolveKnockout(after.entries, after.matches).changes).toEqual([]);
+
+    await undoWithdrawal(db, quitter);
+    expect(await view(id)).toEqual(before);
+  });
+
+  it("dá para dizer que foram os dois últimos", async () => {
+    const { id, quitter, lost, v } = await finished(2);
+    expect(missable(v, quitter)).toEqual(lost);
+    await withdrawEntries(db, id, [{ entryId: quitter, missed: 2 }]);
+    const wo = (await view(id)).matches.filter((m) => m.walkover).map((m) => m.id);
+    expect(wo.sort()).toEqual([...lost].sort());
+    await undoWithdrawal(db, quitter);
+    expect(await view(id)).toEqual(v);
+  });
+
+  it("só vale para derrota por 1 a 0 no fim dos grupos, de quem não jogou o mata-mata", async () => {
+    const { id, quitter, lost, v } = await finished(1);
+    for (const e of v.entries) if (e.id !== quitter) expect(missable(v, e.id)).toEqual([]);
+    // Partida marcada ao vivo foi disputada.
+    const live = v.matches.map((m) => (m.id === lost[0] ? { ...m, startedAt: "2026-12-25T23:00:00Z" } : m));
+    expect(pastWalkovers(v.entries, live, quitter)).toEqual([]);
+    const other = await finished(0);
+    await expect(withdrawEntry(db, other.quitter)).rejects.toThrow(/encerrada/);
+    expect((await view(id)).matches.some((m) => m.walkover)).toBe(false);
+  });
+
+  it("nos pontos corridos, só fora do pódio", async () => {
+    const liga = { format: "liga" as const, pairing: "interno" as const, groupsCount: 0, qualifiers: 0 };
+    const four = await finished(1, liga, 4);
+    expect(missable(four.v, four.quitter)).toEqual(four.lost);
+    const three = await finished(1, liga, 3);
+    expect(missable(three.v, three.quitter)).toEqual([]);
   });
 });
 

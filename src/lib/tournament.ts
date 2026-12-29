@@ -76,11 +76,13 @@ export interface MatchLike {
   homePens: number | null;
   awayPens: number | null;
   walkover?: boolean;
+  /** Bola rolando marcada ao vivo (ver src/lib/live.ts). */
+  startedAt?: string | null;
 }
 
 export type PlannedMatch = Omit<
   MatchLike,
-  "id" | "homeScore" | "awayScore" | "homePens" | "awayPens" | "walkover"
+  "id" | "homeScore" | "awayScore" | "homePens" | "awayPens" | "walkover" | "startedAt"
 >;
 
 export const GROUP_LABELS = "ABCDEFGHIJKLMNOP".split("");
@@ -1043,19 +1045,27 @@ export function withdrawalPlan(
 export interface WithdrawalPick {
   entryId: number;
   substitute?: boolean;
+  /** Edição encerrada, saída na fase de grupos: quantos jogos ele não fez (padrão 1). */
+  missed?: number;
 }
 
 export interface WithdrawalStep extends WithdrawalPlan {
   entryId: number;
   /** Quem fica com a vaga dele, ou null (W.O., ou fase de grupos). */
   replacedBy: number | null;
+  /** Edição encerrada: jogos finais dos grupos que podem ter sido W.O., do último para trás. */
+  missable: number[];
+  /** Os que passam a valer como W.O. */
+  missed: number[];
 }
 
 /**
  * O que acontece quando um ou mais participantes saem de uma vez. Todos saem na
  * mesma fase, ninguém herda a vaga de quem também está saindo, e o melhor
  * colocado na classificação passa a vaga primeiro. Com a edição encerrada
- * (`over`), só marca quem não jogou o mata-mata (ver pastWithdrawal).
+ * (`over`), só registra o que já aconteceu, sem mudar placar nem colocação: quem
+ * se classificou e não jogou o mata-mata (ver pastWithdrawal), ou quem não fez
+ * os últimos jogos dos grupos (ver pastWalkovers).
  */
 export function planWithdrawals<E extends EntryLike & { replacedBy?: number | null }>(
   entries: E[],
@@ -1077,27 +1087,34 @@ export function planWithdrawals<E extends EntryLike & { replacedBy?: number | nu
 
   if (over) {
     let now = entries;
+    let games = matches;
     // Do pior para o melhor colocado: o último a entrar na chave cobre o último a sair.
     for (const entryId of order.reverse()) {
-      const past = pastWithdrawal(now, matches, entryId);
-      if (!past)
+      const past = pastWithdrawal(now, games, entryId);
+      const missable = past ? [] : pastWalkovers(now, games, entryId);
+      if (!past && missable.length === 0)
         return {
           problem:
-            "Com a edição encerrada, só dá para registrar a saída de quem se classificou e não jogou o mata-mata.",
+            "Com a edição encerrada, só dá para registrar a saída de quem se classificou e não jogou o mata-mata, ou de quem perdeu os últimos jogos dos grupos por 1 a 0 (W.O.).",
           steps,
           championId: null,
         };
-      const { replacedBy } = past;
-      now = now.map((e) => (e.id === entryId ? { ...e, withdrawnStage: "mata", replacedBy } : e));
+      const stage = past ? "mata" : "grupo";
+      const replacedBy = past?.replacedBy ?? null;
+      const missed = missable.slice(0, Math.max(1, leaving.get(entryId)!.missed ?? 1));
+      now = now.map((e) => (e.id === entryId ? { ...e, withdrawnStage: stage, replacedBy } : e));
+      games = games.map((m) => (missed.includes(m.id) ? { ...m, walkover: true } : m));
       steps.push({
         entryId,
         problem: null,
-        stage: "mata",
-        pending: 0,
+        stage,
+        pending: missed.length,
         opponentId: null,
         slot: null,
         substituteId: replacedBy,
         replacedBy,
+        missable,
+        missed,
       });
     }
     return { problem: null, steps: steps.reverse(), championId: null };
@@ -1120,7 +1137,13 @@ export function planWithdrawals<E extends EntryLike & { replacedBy?: number | nu
       if (slot.side === "home") Object.assign(m, { homeEntryId: substituteId, homeSource: null });
       else Object.assign(m, { awayEntryId: substituteId, awaySource: null });
     }
-    steps.push({ entryId, ...plan, replacedBy: swap ? substituteId : null });
+    steps.push({
+      entryId,
+      ...plan,
+      replacedBy: swap ? substituteId : null,
+      missable: [],
+      missed: [],
+    });
   }
   // O adversário de quem fica no W.O. pode ter mudado com a vaga de outro.
   for (const step of steps) {
@@ -1331,4 +1354,46 @@ export function pastWithdrawal(
     .at(-1);
   if (replacedBy == null || !withdrawalIsJustAMark(entries, matches, entryId, "mata")) return null;
   return { replacedBy };
+}
+
+/**
+ * Saída na fase de grupos registrada depois de a edição acabar: os jogos que
+ * ele não fez entraram na tabela como derrota por 1 a 0, o placar do W.O.
+ * Devolve esses jogos, do último para trás, ou nada se ele jogou o mata-mata ou
+ * se marcar a saída mudaria a chave ou o pódio.
+ */
+export function pastWalkovers(
+  entries: EntryLike[],
+  matches: MatchLike[],
+  entryId: number,
+): number[] {
+  const me = entries.find((e) => e.id === entryId);
+  if (!me || me.withdrawnStage || !groupStageComplete(matches)) return [];
+  const mine = playOrder("grupos", matches)
+    .map((p) => p.match)
+    .filter((m) => m.homeEntryId === entryId || m.awayEntryId === entryId)
+    .reverse();
+  if (mine.length === 0 || mine[0].stage !== "grupo") return [];
+  const lostByWalkover = (m: MatchLike) => {
+    const [own, rival] =
+      m.homeEntryId === entryId ? [m.homeScore, m.awayScore] : [m.awayScore, m.homeScore];
+    return !m.walkover && !m.startedAt && own === 0 && rival === WALKOVER_GOALS;
+  };
+  const played = mine.findIndex((m) => !lostByWalkover(m));
+  const missed = (played < 0 ? mine : mine.slice(0, played)).map((m) => m.id);
+
+  const marked = entries.map((e) => (e.id === entryId ? { ...e, withdrawnStage: "grupo" } : e));
+  const flagged = matches.map((m) => (missed.includes(m.id) ? { ...m, walkover: true } : m));
+  const outcome = (list: EntryLike[], games: MatchLike[]) =>
+    JSON.stringify([
+      resolveKnockout(list, games).changes,
+      // Campeão por pontos: o pódio sai direto da classificação.
+      knockoutRounds(games) === 0 ? computeStandings(list, games).slice(0, 3).map((r) => r.entryId) : [],
+    ]);
+  const onPodium =
+    knockoutRounds(matches) === 0 &&
+    computeStandings(entries, matches)
+      .slice(0, 3)
+      .some((r) => r.entryId === entryId);
+  return !onPodium && outcome(entries, matches) === outcome(marked, flagged) ? missed : [];
 }

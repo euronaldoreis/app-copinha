@@ -43,17 +43,24 @@ export function WithdrawForm({
   const [marked, setMarked] = useState<number[]>([]);
   // Quem fica no W.O. mesmo tendo quem entre na vaga.
   const [walkover, setWalkover] = useState<number[]>([]);
+  // Edição encerrada: quantos jogos do fim dos grupos cada um não fez.
+  const [missed, setMissed] = useState<Record<number, number>>({});
 
   const picked = canLeave.filter((id) => marked.includes(id));
   const name = (id: number | null) => entries.find((e) => e.id === id)?.name ?? "";
   const { problem, steps, championId } = planWithdrawals(
     entries,
     matches,
-    picked.map((entryId) => ({ entryId, substitute: !walkover.includes(entryId) })),
+    picked.map((entryId) => ({
+      entryId,
+      substitute: !walkover.includes(entryId),
+      missed: missed[entryId],
+    })),
     over,
   );
   const many = picked.length > 1;
-  const inGroups = steps[0]?.stage === "grupo";
+  const inGroups = !over && steps[0]?.stage === "grupo";
+  const someMissed = steps.some((s) => s.missed.length > 0);
   // Jogos que faltam entre dois que estão saindo.
   const between = matches.some(
     (m) =>
@@ -63,7 +70,15 @@ export function WithdrawForm({
       picked.includes(m.awayEntryId!),
   );
 
+  /** "Taka 0 x 1 Brando" */
+  const scoreline = (id: number) => {
+    const m = matches.find((x) => x.id === id)!;
+    return `${name(m.homeEntryId)} ${m.homeScore} x ${m.awayScore} ${name(m.awayEntryId)}`;
+  };
+
   const effect = (s: WithdrawalStep) => {
+    if (s.missed.length > 0)
+      return `${joinNames(s.missed.map(scoreline))} ${s.missed.length === 1 ? "vira" : "viram"} W.O.`;
     if (over) return `${name(s.replacedBy)} entrou na vaga.`;
     if (inGroups)
       return s.pending === 0
@@ -77,7 +92,11 @@ export function WithdrawForm({
       : `${name(s.opponentId)} vence por W.O.`;
   };
   const rules = over
-    ? `A tabela passa a mostrar que ${many ? "eles desistiram" : "ele desistiu"}. Jogos, placares e colocações não mudam.`
+    ? `A tabela passa a mostrar que ${many ? "eles desistiram" : "ele desistiu"}. Placares, pontos e colocações não mudam.${
+        someMissed
+          ? " O W.O. deixa de contar nas estatísticas dos dois, porque o jogo não aconteceu."
+          : ""
+      }`
     : inGroups
       ? `No W.O., o adversário vence por ${WALKOVER_GOALS} a 0${
           between ? "; entre dois que saíram, fica 0 a 0" : ""
@@ -88,7 +107,10 @@ export function WithdrawForm({
   const summary =
     championId == null ? rules : `${rules} Com isso, ${name(championId)} já é o campeão.`;
   const names = joinNames(picked.map(name));
-  const details = inGroups ? "" : `${steps.map((s) => `${name(s.entryId)}: ${effect(s)}`).join(" ")} `;
+  const details = inGroups ? "" : `${steps
+        // o placar do W.O. já diz o nome
+        .map((s) => (s.missed.length > 0 ? effect(s) : `${name(s.entryId)}: ${effect(s)}`))
+        .join(" ")} `;
 
   return (
     <div className="flex flex-col gap-4">
@@ -134,6 +156,26 @@ export function WithdrawForm({
                     <span className="min-w-0 truncate font-black">{name(s.entryId)}</span>
                     <span className="text-body text-muted">{effect(s)}</span>
                   </p>
+                  <input type="hidden" name={`missed:${s.entryId}`} value={s.missed.length} />
+                  {s.missable.length > 1 && (
+                    <span
+                      role="group"
+                      aria-label={`Jogos que ${name(s.entryId)} não fez`}
+                      className="mt-1.5 flex flex-wrap gap-1.5"
+                    >
+                      {s.missable.map((_, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          aria-pressed={s.missed.length === i + 1}
+                          onClick={() => setMissed((now) => ({ ...now, [s.entryId]: i + 1 }))}
+                          className="chip"
+                        >
+                          {i === 0 ? "Último jogo" : `Últimos ${i + 1}`}
+                        </button>
+                      ))}
+                    </span>
+                  )}
                   {!over && s.substituteId != null && (
                     <span
                       role="group"
@@ -202,7 +244,7 @@ export function WithdrawForm({
                     className="btn"
                     confirm={
                       l.justAMark
-                        ? `Tirar a marca de desistência de ${l.name}? Jogos e placares não mudam.`
+                        ? `Tirar a marca de desistência de ${l.name}? Placares e colocações não mudam.`
                         : `Desfazer a saída de ${l.name}? Os W.O. dele voltam a ser jogos por jogar${
                             l.replacedBy ? ` e a vaga de ${l.replacedBy} volta para ele` : ""
                           }.`
