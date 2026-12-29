@@ -12,7 +12,7 @@ import { Ball3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d"
 import { ProfileCard } from "@/components/ProfileCard";
 import { cardHighlight, TIER_LABELS, tierOf, type CardHighlight, type Tier } from "@/lib/tier";
 import type { Edition, Entry, Team } from "@/db/schema";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
 import { getDb } from "@/db";
 import { AccessLinkPanel } from "@/components/AccessLinkPanel";
@@ -268,7 +268,10 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
           {stats.played > 0 ? (
             <>
               <div className="mt-3.5 flex items-end justify-between gap-2">
-                <span className="profile-label max-[359px]:!tracking-normal">Aproveitamento</span>
+                <span className="profile-label">
+                  <span className="min-[360px]:hidden">Aprov.</span>
+                  <span className="hidden min-[360px]:inline">Aproveitamento</span>
+                </span>
                 <span className="num font-pixel text-[20px] leading-none text-accent min-[381px]:text-[22px]">
                   {stats.pct ?? 0}%
                 </span>
