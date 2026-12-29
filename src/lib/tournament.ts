@@ -1039,6 +1039,114 @@ export function withdrawalPlan(
   return { ...plan, slot: { matchId: next.id, side }, substituteId };
 }
 
+/** Quem sai e, se já classificado, se a vaga passa ao próximo (senão, W.O.). */
+export interface WithdrawalPick {
+  entryId: number;
+  substitute?: boolean;
+}
+
+export interface WithdrawalStep extends WithdrawalPlan {
+  entryId: number;
+  /** Quem fica com a vaga dele, ou null (W.O., ou fase de grupos). */
+  replacedBy: number | null;
+}
+
+/**
+ * O que acontece quando um ou mais participantes saem de uma vez. Todos saem na
+ * mesma fase, ninguém herda a vaga de quem também está saindo, e o melhor
+ * colocado na classificação passa a vaga primeiro. Com a edição encerrada
+ * (`over`), só marca quem não jogou o mata-mata (ver pastWithdrawal).
+ */
+export function planWithdrawals<E extends EntryLike & { replacedBy?: number | null }>(
+  entries: E[],
+  matches: MatchLike[],
+  picks: WithdrawalPick[],
+  over = false,
+): {
+  problem: string | null;
+  steps: WithdrawalStep[];
+  /** Quem vira campeão na hora, por W.O. na final. */
+  championId: number | null;
+} {
+  const leaving = new Map(picks.map((p) => [p.entryId, p]));
+  const place = new Map(
+    standingsByGroup(entries, matches).flatMap((t) => t.rows.map((r, i) => [r.entryId, i])),
+  );
+  const order = [...leaving.keys()].sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
+  const steps: WithdrawalStep[] = [];
+
+  if (over) {
+    let now = entries;
+    // Do pior para o melhor colocado: o último a entrar na chave cobre o último a sair.
+    for (const entryId of order.reverse()) {
+      const past = pastWithdrawal(now, matches, entryId);
+      if (!past)
+        return {
+          problem:
+            "Com a edição encerrada, só dá para registrar a saída de quem se classificou e não jogou o mata-mata.",
+          steps,
+          championId: null,
+        };
+      const { replacedBy } = past;
+      now = now.map((e) => (e.id === entryId ? { ...e, withdrawnStage: "mata", replacedBy } : e));
+      steps.push({
+        entryId,
+        problem: null,
+        stage: "mata",
+        pending: 0,
+        opponentId: null,
+        slot: null,
+        substituteId: replacedBy,
+        replacedBy,
+      });
+    }
+    return { problem: null, steps: steps.reverse(), championId: null };
+  }
+
+  const mark = (keep?: number) =>
+    entries.map((e) =>
+      leaving.has(e.id) && e.id !== keep && !e.withdrawnStage
+        ? { ...e, withdrawnStage: groupStageComplete(matches) ? "mata" : "grupo" }
+        : e,
+    );
+  const work = matches.map((m) => ({ ...m }));
+  for (const entryId of order) {
+    const plan = withdrawalPlan(mark(entryId), work, entryId);
+    if (plan.problem) return { problem: plan.problem, steps, championId: null };
+    const { slot, substituteId } = plan;
+    const swap = leaving.get(entryId)!.substitute && slot != null && substituteId != null;
+    if (swap) {
+      const m = work.find((x) => x.id === slot.matchId)!;
+      if (slot.side === "home") Object.assign(m, { homeEntryId: substituteId, homeSource: null });
+      else Object.assign(m, { awayEntryId: substituteId, awaySource: null });
+    }
+    steps.push({ entryId, ...plan, replacedBy: swap ? substituteId : null });
+  }
+  // O adversário de quem fica no W.O. pode ter mudado com a vaga de outro.
+  for (const step of steps) {
+    const m = work.find(
+      (x) =>
+        x.stage !== "grupo" &&
+        !hasScore(x) &&
+        (x.homeEntryId === step.entryId || x.awayEntryId === step.entryId),
+    );
+    if (m) step.opponentId = m.homeEntryId === step.entryId ? m.awayEntryId : m.homeEntryId;
+  }
+
+  const after = mark();
+  const gone = new Set(after.filter((e) => e.withdrawnStage).map((e) => e.id));
+  const end = resolveKnockout(after, work).matches;
+  const final = end.find((m) => m.stage === "mata" && m.round === knockoutRounds(end));
+  const champion = final ? matchWinner(final) : null;
+  if (gone.size === entries.length || (champion != null && gone.has(champion)))
+    return {
+      problem: "Assim a copinha fica sem campeão. Alguém na briga pelo título precisa continuar.",
+      steps,
+      championId: null,
+    };
+  return { problem: null, steps, championId: champion };
+}
+
 /**
  * Uma vaga do mata-mata pode ser escolhida à mão quando vem direto de um
  * participante ou da classificação dos grupos. As que vêm do vencedor de outro

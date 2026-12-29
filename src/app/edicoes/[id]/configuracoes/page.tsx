@@ -36,9 +36,8 @@ import {
 import {
   GROUP_LABELS,
   knockoutRounds,
-  pastWithdrawal,
+  planWithdrawals,
   withdrawalIsJustAMark,
-  withdrawalPlan,
   type Format,
 } from "@/lib/tournament";
 
@@ -85,46 +84,17 @@ export default async function EditionSettingsPage(
     a.player.name.localeCompare(b.player.name, "pt-BR"),
   );
 
-  // Saída no meio da edição: quem ainda pode sair e o que acontece com cada um.
+  // Saída no meio da edição: quem ainda pode sair.
   // Já encerrada, só cabe registrar quem se classificou e não jogou o mata-mata.
   const over = edition.status === "encerrada";
   const nameOf = (entryId: number | null) =>
     entries.find((e) => e.id === entryId)?.player.name ?? null;
   const canLeave =
-    edition.status === "andamento"
-      ? byName.flatMap((e) => {
-          const plan = withdrawalPlan(entries, matches, e.id);
-          return plan.problem
-            ? []
-            : [
-                {
-                  entryId: e.id,
-                  name: e.player.name,
-                  stage: plan.stage,
-                  pending: plan.pending,
-                  opponent: nameOf(plan.opponentId),
-                  substitute: nameOf(plan.substituteId),
-                },
-              ];
-        })
-      : over && !manual
-        ? byName.flatMap((e) => {
-            const past = pastWithdrawal(entries, matches, e.id);
-            return past
-              ? [
-                  {
-                    entryId: e.id,
-                    name: e.player.name,
-                    stage: "mata" as const,
-                    pending: 0,
-                    opponent: null,
-                    substitute: nameOf(past.replacedBy),
-                    past: true,
-                  },
-                ]
-              : [];
-          })
-        : [];
+    manual || setup
+      ? []
+      : byName
+          .filter((e) => !planWithdrawals(entries, matches, [{ entryId: e.id }], over).problem)
+          .map((e) => e.id);
   const left = byName
     .filter((e) => e.withdrawnStage)
     .map((e) => ({
@@ -273,11 +243,22 @@ export default async function EditionSettingsPage(
         )}
 
         {(canLeave.length > 0 || left.length > 0) && (
-          <Disclosure title="Saída de jogador">
+          <Disclosure title="Saída de jogadores">
             <WithdrawForm
-              players={canLeave}
+              editionId={edition.id}
+              entries={entries.map((e) => ({
+                id: e.id,
+                name: e.player.name,
+                seed: e.seed,
+                groupLabel: e.groupLabel,
+                withdrawnStage: e.withdrawnStage,
+                replacedBy: e.replacedBy,
+              }))}
+              matches={matches}
+              canLeave={canLeave}
               left={left}
               knockout={format !== "mata" && knockoutRounds(matches) > 0}
+              over={over}
             />
           </Disclosure>
         )}

@@ -19,12 +19,14 @@ import {
   setKnockoutSlots,
   startEdition,
   undoWithdrawal,
+  withdrawEntries,
   withdrawEntry,
 } from "@/lib/services";
 import { computeRanking } from "@/lib/stats";
 import {
   computeStandings,
   planMatches,
+  planWithdrawals,
   resolveKnockout,
   computeResults,
   standingsByGroup,
@@ -318,6 +320,121 @@ describe("saída de jogador já classificado", () => {
   });
 });
 
+describe("vários jogadores saem de uma vez", () => {
+  it("na fase de grupos: W.O. nos jogos que faltam, 0 a 0 entre eles e fim da tabela", async () => {
+    const id = await edition({});
+    await play(id, "grupo", 2);
+    const [a, b] = (await view(id)).entries.filter((e) => e.groupLabel === "A").map((e) => e.id);
+    const c = (await view(id)).entries.find((e) => e.groupLabel === "B")!.id;
+    const open = (await view(id)).matches.filter((m) => m.stage === "grupo" && m.homeScore == null);
+    await withdrawEntries(db, id, [{ entryId: a }, { entryId: b }, { entryId: c }]);
+    const v = await view(id);
+    const gone = [a, b, c];
+    for (const m of open.map((o) => v.matches.find((x) => x.id === o.id)!)) {
+      const home = gone.includes(m.homeEntryId!);
+      const away = gone.includes(m.awayEntryId!);
+      expect(m.walkover).toBe(home || away);
+      if (home && away) expect([m.homeScore, m.awayScore]).toEqual([0, 0]);
+      else if (home || away) expect([m.homeScore, m.awayScore]).toEqual(home ? [0, 1] : [1, 0]);
+    }
+    expect((await table(id, "A")).slice(-2).map((r) => r.entryId).sort()).toEqual([a, b].sort());
+    await play(id);
+    const end = await view(id);
+    expect(end.edition.status).toBe("encerrada");
+    expect((await knockoutOf(id)).some((m) => gone.some((x) => has(m, x)))).toBe(false);
+  });
+
+  it("todos saem na mesma fase, mesmo se os W.O. encerram os grupos", async () => {
+    const id = await edition({});
+    const all = (await view(id)).matches.filter((m) => m.stage === "grupo").length;
+    await play(id, "grupo", all - 2);
+    const open = (await view(id)).matches.filter((m) => m.stage === "grupo" && m.homeScore == null);
+    const gone = [...new Set(open.map((m) => m.homeEntryId!))];
+    expect(gone).toHaveLength(2);
+    await withdrawEntries(db, id, gone.map((entryId) => ({ entryId })));
+    const v = await view(id);
+    for (const x of gone) expect(v.entries.find((e) => e.id === x)!.withdrawnStage).toBe("grupo");
+    const first = (await knockoutOf(id)).filter((m) => m.round === 1);
+    expect(first.every((m) => m.homeEntryId != null && m.awayEntryId != null && !m.walkover)).toBe(true);
+    expect(first.some((m) => gone.some((x) => has(m, x)))).toBe(false);
+    // Desfazer uma das saídas não mexe na outra.
+    await undoWithdrawal(db, gone[0]);
+    const after = await view(id);
+    expect(after.entries.filter((e) => e.withdrawnStage).map((e) => e.id)).toEqual([gone[1]]);
+  });
+
+  it("classificados do mesmo grupo: o 3º e o 4º entram, na ordem da tabela", async () => {
+    const id = await edition({});
+    await play(id, "grupo");
+    const [first, second, third, fourth] = (await table(id, "A")).map((r) => r.entryId);
+    const before = (await knockoutOf(id)).filter((m) => m.round === 1);
+    await withdrawEntries(db, id, [
+      { entryId: second, substitute: true },
+      { entryId: first, substitute: true },
+    ]);
+    const swap = (x: number | null) => (x === first ? third : x === second ? fourth : x);
+    expect(
+      (await knockoutOf(id)).filter((m) => m.round === 1).map((m) => [m.homeEntryId, m.awayEntryId]),
+    ).toEqual(before.map((m) => [swap(m.homeEntryId), swap(m.awayEntryId)]));
+    // Cada saída se desfaz sozinha, em qualquer ordem.
+    await undoWithdrawal(db, first);
+    await undoWithdrawal(db, second);
+    expect(
+      (await knockoutOf(id)).filter((m) => m.round === 1).map((m) => [m.homeEntryId, m.awayEntryId]),
+    ).toEqual(before.map((m) => [m.homeEntryId, m.awayEntryId]));
+  });
+
+  it("um passa a vaga e o outro dá W.O.: quem entrou já avança", async () => {
+    const id = await edition({});
+    await play(id, "grupo");
+    const m = (await knockoutOf(id)).find((x) => x.round === 1)!;
+    const [out, wo] = [m.homeEntryId!, m.awayEntryId!];
+    const v = await view(id);
+    const picks = [{ entryId: out, substitute: true }, { entryId: wo }];
+    const { steps } = planWithdrawals(v.entries, v.matches, picks);
+    const enters = steps.find((s) => s.entryId === out)!.replacedBy!;
+    expect(steps.find((s) => s.entryId === wo)!.opponentId).toBe(enters);
+    await withdrawEntries(db, id, picks);
+    const ko = await knockoutOf(id);
+    expect(ko.find((x) => x.id === m.id)).toMatchObject({ walkover: true });
+    expect(ko.some((x) => x.round === 2 && has(x, enters))).toBe(true);
+  });
+
+  it("os dois de um confronto saem: quem vem da outra semifinal é campeão", async () => {
+    const id = await edition({});
+    await play(id, "grupo");
+    const [semi] = (await knockoutOf(id)).filter((m) => m.round === 1);
+    await withdrawEntries(db, id, [{ entryId: semi.homeEntryId! }, { entryId: semi.awayEntryId! }]);
+    await play(id);
+    const end = await view(id);
+    expect(end.edition.status).toBe("encerrada");
+    const champion = end.entries.find((e) => e.result === "campeao")!;
+    expect(champion.withdrawnStage).toBeNull();
+  });
+
+  it("não deixa a copinha sem campeão, nem registra pela metade", async () => {
+    const id = await edition({});
+    const everyone = (await view(id)).entries.map((e) => ({ entryId: e.id }));
+    await expect(withdrawEntries(db, id, everyone)).rejects.toThrow(/sem campeão/);
+    await play(id, "grupo");
+    await play(id, "mata", 2);
+    const final = (await knockoutOf(id)).find((m) => m.round === 2)!;
+    const before = await view(id);
+    const one = (entryId: number) => planWithdrawals(before.entries, before.matches, [{ entryId }]);
+    expect(one(final.homeEntryId!)).toMatchObject({ problem: null, championId: final.awayEntryId });
+    await expect(
+      withdrawEntries(db, id, [{ entryId: final.homeEntryId! }, { entryId: final.awayEntryId! }]),
+    ).rejects.toThrow(/sem campeão/);
+    const loser = before.entries.find((e) => !has(final, e.id))!.id;
+    await expect(
+      withdrawEntries(db, id, [{ entryId: final.homeEntryId! }, { entryId: loser }]),
+    ).rejects.toThrow(/já foi eliminado/);
+    await expect(withdrawEntries(db, id, [])).rejects.toThrow(/Escolha quem saiu/);
+    await expect(withdrawEntries(db, id, [{ entryId: 99999 }])).rejects.toThrow(/não encontrado/);
+    expect(await view(id)).toEqual(before);
+  });
+});
+
 describe("saída registrada com a edição encerrada", () => {
   /** Como na Copinha 18: o 2º do grupo desistiu, os de trás subiram e o 5º entrou. */
   async function shifted() {
@@ -362,6 +479,29 @@ describe("saída registrada com a edição encerrada", () => {
     expect(await view(id)).toEqual(before);
   });
 
+  it("marca dois desistentes de uma vez, cada um com quem entrou", async () => {
+    const id = await edition({ groupsCount: 1, format: "liga" });
+    await play(id, "grupo");
+    const [, second, third, , fifth, sixth] = (await table(id, "A")).map((r) => r.entryId);
+    const sf = (await knockoutOf(id)).filter((m) => m.stage === "mata" && m.round === 1);
+    const swap = (x: number | null) => (x === second ? fifth : x === third ? sixth : x!);
+    await setKnockoutSlots(
+      db,
+      id,
+      sf.flatMap((m) => [
+        { matchId: m.id, side: "home" as const, entryId: swap(m.homeEntryId) },
+        { matchId: m.id, side: "away" as const, entryId: swap(m.awayEntryId) },
+      ]),
+    );
+    await play(id);
+    const before = await view(id);
+    await withdrawEntries(db, id, [{ entryId: third }, { entryId: second }]);
+    const after = await view(id);
+    expect(after.matches).toEqual(before.matches);
+    expect(after.entries.find((e) => e.id === second)!.replacedBy).toBe(fifth);
+    expect(after.entries.find((e) => e.id === third)!.replacedBy).toBe(sixth);
+  });
+
   it("depois de encerrar, desfazer um W.O. ainda reabre o jogo", async () => {
     const id = await edition({});
     await play(id, "grupo");
@@ -382,6 +522,7 @@ describe("saídas aleatórias", () => {
     const pick = <T,>(l: T[]) => l[Math.floor(rnd() * l.length)];
     let left = 0;
     let swaps = 0;
+    let together = 0;
     for (let run = 0; run < 400; run++) {
       const config: FormatConfig = pick<FormatConfig>([
         { format: "grupos", groupsCount: 2, legs: 1, pairing: "interno", crossGames: 0, qualifiers: 4, thirdPlace: true },
@@ -405,6 +546,27 @@ describe("saídas aleatórias", () => {
         const open = matches.filter((m) => m.homeScore == null && m.homeEntryId != null && m.awayEntryId != null);
         if (open.length === 0) break;
         if (rnd() < (open[0].stage === "grupo" ? 0.08 : 0.4)) {
+          if (rnd() < 0.4) {
+            // Dois ou três de uma vez.
+            const picks = Array.from({ length: 2 + Math.floor(rnd() * 2) }, () => ({
+              entryId: pick(entries).id,
+              substitute: rnd() < 0.6,
+            }));
+            const { problem, steps } = planWithdrawals(entries, matches, picks);
+            if (problem) continue;
+            for (const s of steps) {
+              if (s.replacedBy != null) {
+                expect(picks.some((p) => p.entryId === s.replacedBy)).toBe(false);
+                const m = matches.find((x) => x.id === s.slot!.matchId)!;
+                if (s.slot!.side === "home") Object.assign(m, { homeEntryId: s.replacedBy, homeSource: null });
+                else Object.assign(m, { awayEntryId: s.replacedBy, awaySource: null });
+              }
+              entries.find((x) => x.id === s.entryId)!.withdrawnStage = s.stage;
+            }
+            if (steps.length > 1) together++;
+            sync();
+            continue;
+          }
           const e = pick(entries);
           const plan = withdrawalPlan(entries, matches, e.id);
           if (!plan.problem) {
@@ -447,5 +609,6 @@ describe("saídas aleatórias", () => {
     }
     expect(left).toBeGreaterThan(300);
     expect(swaps).toBeGreaterThan(20);
+    expect(together).toBeGreaterThan(50);
   });
 });
