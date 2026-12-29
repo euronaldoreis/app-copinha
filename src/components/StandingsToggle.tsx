@@ -27,7 +27,7 @@ function FullIcon() {
  * Escolha entre a classificação resumida (no celular: pontos, jogos e saldo) e
  * a completa (com vitórias, empates, derrotas e gols). A escolha fica guardada.
  * No computador a tabela já é completa, então a opção só aparece no celular.
- * `aside` fica na mesma linha, à esquerda (ex.: o botão de rever o sorteio).
+ * `aside` fica na mesma linha, à esquerda (ex.: a escolha entre grupos e geral).
  */
 export function StandingsToggle({
   children,
@@ -55,25 +55,27 @@ export function StandingsToggle({
       {/* Sem `aside`, a linha só existe no celular (onde há o seletor). */}
       <div className={`mb-4 flex items-center justify-between gap-2 ${aside ? "" : "sm:hidden"}`}>
         <div>{aside}</div>
-        <div className="st-switch sm:hidden" role="group" aria-label="Visualização da tabela">
-          <button
-            type="button"
-            aria-pressed={!full}
-            aria-label="Tabela resumida"
-            title="Resumida"
-            onClick={() => choose(false)}
-          >
-            <CompactIcon />
-          </button>
-          <button
-            type="button"
-            aria-pressed={full}
-            aria-label="Tabela completa"
-            title="Completa"
-            onClick={() => choose(true)}
-          >
-            <FullIcon />
-          </button>
+        <div className="sm:hidden">
+          <div className="st-switch" role="group" aria-label="Visualização da tabela">
+            <button
+              type="button"
+              aria-pressed={!full}
+              aria-label="Tabela resumida"
+              title="Resumida"
+              onClick={() => choose(false)}
+            >
+              <CompactIcon />
+            </button>
+            <button
+              type="button"
+              aria-pressed={full}
+              aria-label="Tabela completa"
+              title="Completa"
+              onClick={() => choose(true)}
+            >
+              <FullIcon />
+            </button>
+          </div>
         </div>
       </div>
       {children}

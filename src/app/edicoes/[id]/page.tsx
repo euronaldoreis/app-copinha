@@ -19,11 +19,13 @@ import { MatchCard, type MatchSide } from "@/components/MatchCard";
 import { ForPlayers, PlayerFilter, PlayerFilterBar } from "@/components/PlayerFilter";
 import { StandingsTable } from "@/components/StandingsTable";
 import { StandingsToggle } from "@/components/StandingsToggle";
+import { StandingsViews } from "@/components/StandingsViews";
 import { KnockoutBracket } from "@/components/KnockoutBracket";
 import { KnockoutViews } from "@/components/KnockoutViews";
 import {
   PeopleIcon,
   PencilIcon,
+  PodiumIcon,
   SwordsIcon,
   TrophyIcon,
   TvIcon,
@@ -41,6 +43,7 @@ import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
 import {
+  RESULT_SHORT,
   pairingNote,
   plural,
   resultLabel,
@@ -58,6 +61,7 @@ import {
   listTeamChoices,
 } from "@/lib/services";
 import { computeElo, type Elo } from "@/lib/elo";
+import { overallStandings } from "@/lib/overall";
 import {
   advancingEntries,
   hasScore,
@@ -67,6 +71,7 @@ import {
   validateConfig,
   vacancies,
   type Format,
+  type ResultCode,
 } from "@/lib/tournament";
 
 async function load(params: Promise<{ id: string }>) {
@@ -319,43 +324,95 @@ function Tournament({
 
   const tabs: TabItem[] = [];
 
+  // Classificação geral: todos numa tabela só, com o mata-mata na conta. Nos
+  // pontos corridos sem final, a tabela da liga já é a geral.
+  const groupsOver = groupMatches.every((m) => m.homeScore != null);
+  const inZone = advancingEntries(
+    tables,
+    entries,
+    edition.qualifiers === 0 ? 1 : full,
+  );
+  const finished = entries.some((e) => e.result);
+  const ranked = overallStandings(entries, matches);
+  const overall = knockout.length > 0 && (
+    <>
+      <StandingsTable
+        title="Geral"
+        note={finished ? "Classificação final" : "Classificação parcial"}
+        rows={ranked}
+        entries={entryById}
+        // Antes do mata-mata, a zona de classificação; depois, quem segue vivo.
+        advancing={
+          finished
+            ? new Set()
+            : tables.length > 0 && !groupsOver
+              ? inZone
+              : new Set(ranked.filter((r) => !r.stage).map((r) => r.entryId))
+        }
+        stages={
+          new Map(
+            ranked.map((r) => [
+              r.entryId,
+              r.stage
+                ? (RESULT_SHORT[r.stage as ResultCode] ?? resultLabel(r.stage) ?? "")
+                : groupsOver
+                  ? "Na disputa"
+                  : "",
+            ]),
+          )
+        }
+      />
+      <p className="mb-4 mt-4 text-body text-muted">
+        {groupsOver
+          ? "Vale até onde cada um chegou. Na mesma fase, decide a campanha em todos os jogos: pontos, vitórias, saldo e gols. Decisão nos pênaltis conta como empate."
+          : "Todos os jogadores pela campanha até aqui: pontos, vitórias, saldo e gols. Em verde, quem está se classificando no grupo."}
+      </p>
+    </>
+  );
+
   if (tables.length > 0) {
-    const advancing = advancingEntries(
-      tables,
-      entries,
-      edition.qualifiers === 0 ? 1 : full,
+    const groupTables = (
+      <>
+        <div className="grid grid-cols-1 gap-4">
+          {tables.map((t) => (
+            <StandingsTable
+              key={t.label}
+              title={tables.length > 1 ? `Grupo ${t.label}` : "Classificação"}
+              note={groupNote}
+              rows={t.rows}
+              entries={entryById}
+              advancing={inZone}
+              vacancies={vacancies(entries)}
+            />
+          ))}
+        </div>
+        <div className="mb-4 mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-body text-muted">{rule}</p>
+          {replay && <DrawReplayButton items={replay} />}
+        </div>
+      </>
     );
-    const swaps = vacancies(entries);
     tabs.push({
       id: "grupos",
       label: edition.format === "liga" ? "Classificação" : "Grupos",
       icon: <PeopleIcon width={18} height={18} />,
-      content: (
-        <>
-          <StandingsToggle
-            aside={replay && <DrawReplayButton items={replay} />}
-          >
-            <div className="grid grid-cols-1 gap-4">
-              {tables.map((t) => (
-                <StandingsTable
-                  key={t.label}
-                  title={
-                    tables.length > 1 ? `Grupo ${t.label}` : "Classificação"
-                  }
-                  note={groupNote}
-                  rows={t.rows}
-                  entries={entryById}
-                  advancing={advancing}
-                  vacancies={swaps}
-                />
-              ))}
-            </div>
-            <div className="mb-4 mt-4 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-body text-muted">{rule}</p>
-            </div>
-          </StandingsToggle>
-        </>
+      content: overall ? (
+        <StandingsViews
+          groupsLabel={edition.format === "liga" ? "Liga" : "Grupos"}
+          groups={groupTables}
+          overall={overall}
+        />
+      ) : (
+        <StandingsToggle>{groupTables}</StandingsToggle>
       ),
+    });
+  } else if (overall) {
+    // Mata-mata puro: a geral é uma aba própria.
+    tabs.push({
+      id: "grupos",
+      label: "Classificação",
+      icon: <PodiumIcon width={18} height={18} />,
+      content: <StandingsToggle>{overall}</StandingsToggle>,
     });
   }
 
@@ -487,13 +544,11 @@ function Tournament({
   const tabOrder = ["jogos", "grupos", "mata"];
   tabs.sort((a, b) => tabOrder.indexOf(a.id) - tabOrder.indexOf(b.id));
 
-  // Abre direto no mata-mata quando a fase de grupos já acabou.
-  const groupsDone =
-    groupMatches.length > 0 && groupMatches.every((m) => m.homeScore != null);
-  const initial = groupsDone && stages.length > 0 ? "mata" : undefined;
+  // Abre direto no mata-mata quando não há (mais) fase de grupos.
+  const initial = groupsOver && stages.length > 0 ? "mata" : undefined;
 
   if (tabs.length === 0) return null;
-  // Uma só parte (ex.: mata-mata puro): não precisa de abas.
+  // Uma só parte (ex.: pontos corridos sem jogos ainda): não precisa de abas.
   return (
     <PlayerFilter
       players={entries

@@ -4023,6 +4023,23 @@ fieldset label:has(input[type="radio"]:checked) {
     background: linear-gradient(#8cf06a, #37b93a);
     box-shadow: inset 0 -2px 0 #237a26;
   }
+  /* Classificação geral de edição encerrada: ouro, prata e bronze. */
+  .group-pos-1 {
+    background: linear-gradient(#ffe08a, #f5b317);
+    box-shadow: inset 0 -2px 0 #b97a06;
+  }
+  .group-pos-2 {
+    background: linear-gradient(#f3f7ff, #b9c8e6);
+    box-shadow: inset 0 -2px 0 #8296bd;
+  }
+  .group-pos-3 {
+    background: linear-gradient(#ffc490, #dd8440);
+    box-shadow: inset 0 -2px 0 #a3561b;
+  }
+  .group-stage {
+    font-weight: 900;
+    color: #2a49a5;
+  }
   .group-avatar {
     flex-shrink: 0;
     padding: 2px;
@@ -4748,6 +4765,17 @@ label:has(> input[type="date"]) {
 @media (min-width: 640px) {
   .st-full .group-table .group-avatar {
     display: block;
+  }
+}
+/* Sem espaço para os dois, a fase vale mais que o time. */
+@media (max-width: 639px) {
+  .st-full .group-stage-team {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .group-stage-team {
+    display: none;
   }
 }
 .st-switch {
