@@ -6,7 +6,7 @@ import type { EditionView } from "@/lib/services";
 import type { Format } from "@/lib/tournament";
 import { ChampionPanel } from "./ChampionPanel";
 import { Elapsed } from "./Elapsed";
-import { ClockIcon, PeopleIcon, PinIcon } from "./icons";
+import { ClockIcon, PeopleIcon, StadiumIcon } from "./icons";
 
 /**
  * Card de uma edição na lista: quando e onde embaixo do nome, o campeão (ou o
@@ -38,7 +38,7 @@ export function EditionCard({ view, index }: { view: EditionView; index: number 
             {date && <span className="shrink-0">{date}</span>}
             {edition.place && (
               <span className="min-w-0">
-                <PinIcon width={14} height={14} />
+                <StadiumIcon width={16} height={16} />
                 <span className="truncate">{edition.place}</span>
               </span>
             )}

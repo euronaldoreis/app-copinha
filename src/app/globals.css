@@ -1087,6 +1087,7 @@ fieldset label:has(input[type="radio"]:checked) {
     padding: 12px 16px 0;
   }
   .ed-status {
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 6px;

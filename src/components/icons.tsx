@@ -56,11 +56,12 @@ export const ClockIcon = icon(
   </>,
 );
 
-/** Alfinete de mapa: o local da edição. */
-export const PinIcon = icon(
+/** Estádio com bandeira: o local da edição. */
+export const StadiumIcon = icon(
   <>
-    <path d="M12 21.5c4.5-4.6 7-8.2 7-11.5a7 7 0 1 0-14 0c0 3.3 2.5 6.9 7 11.5Z" />
-    <circle cx="12" cy="10" r="2.5" />
+    <ellipse cx="12" cy="11" rx="9.5" ry="3.5" />
+    <path d="M2.5 11v5.5C2.5 18.8 6.5 21 12 21s9.5-2.2 9.5-4.5V11" />
+    <path d="M12 7.5V2l4.5 1.8L12 5.5M8 14.5v5.8M16 14.5v5.8" />
   </>,
 );
 
