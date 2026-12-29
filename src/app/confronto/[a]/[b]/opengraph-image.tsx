@@ -38,12 +38,12 @@ export default async function Image({ params }: { params: Promise<{ a: string; b
     );
   }
 
-  const { a, b, rivalry } = loaded;
+  const { a, b, rivalry, titles } = loaded;
   const { record, knockouts, finals } = rivalry;
   const [srcA, srcB] = await Promise.all([photoOf(a), photoOf(b)]);
   const leader = record.wins > record.losses ? "a" : record.losses > record.wins ? "b" : null;
 
-  const side = (name: string, src: string, color: string, lead: boolean) => (
+  const side = (name: string, src: string, color: string, lead: boolean, won: number) => (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: 300 }}>
       <div
         style={{
@@ -53,10 +53,13 @@ export default async function Image({ params }: { params: Promise<{ a: string; b
           background: lead ? color : "rgba(10,26,82,0.6)",
         }}
       >
-        <Face src={src} size={196} />
+        <Face src={src} size={180} />
       </div>
       <div style={{ display: "flex", fontSize: 50, color: "#ffffff", textShadow: OUTLINE(4), textTransform: "uppercase" }}>
         {name.length > 12 ? `${name.slice(0, 11)}…` : name}
+      </div>
+      <div style={{ display: "flex", marginTop: -8, fontSize: 30, color: won ? "#ffe08a" : "#bcd0ff" }}>
+        {won ? plural(won, "título", "títulos") : "Sem título"}
       </div>
     </div>
   );
@@ -101,7 +104,7 @@ export default async function Image({ params }: { params: Promise<{ a: string; b
 
           {/* Os dois lados e o placar de vitórias */}
           <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between" }}>
-            {side(a.name, srcA, GOLD, leader === "a")}
+            {side(a.name, srcA, GOLD, leader === "a", titles.a)}
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
                 {big(record.wins, GOLD)}
@@ -110,7 +113,7 @@ export default async function Image({ params }: { params: Promise<{ a: string; b
               </div>
               <div style={{ display: "flex", fontSize: 30, color: "#bcd0ff", letterSpacing: 4 }}>VITÓRIAS</div>
             </div>
-            {side(b.name, srcB, BLUE, leader === "b")}
+            {side(b.name, srcB, BLUE, leader === "b", titles.b)}
           </div>
 
           {/* Rodapé com os números do duelo */}

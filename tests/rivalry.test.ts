@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Edition, Entry, Match, Player, Team } from "@/db/schema";
-import { computeRecentGames, computeRivalry, type AllData } from "@/lib/stats";
+import { computeRecentGames, computeRivalry, titlesByPlayer, type AllData } from "@/lib/stats";
 
 // Dados montados à mão: duas edições entre Ana (1) e Beto (2), com Caio (3)
 // de figurante para garantir que jogos com outros não entram.
@@ -70,6 +70,16 @@ describe("confronto direto", () => {
     // do outro lado, tudo invertido
     const inv = computeRivalry(sample(), 2, 1);
     expect(inv.record).toMatchObject({ wins: 1, losses: 1, gf: 5, ga: 7 });
+  });
+
+  it("títulos de cada um, em qualquer copinha, menos a que ainda está em inscrições", () => {
+    const data = sample();
+    const won = (id: number) => (data.entries.find((e) => e.id === id)!.result = "campeao");
+    won(102);
+    won(202);
+    data.editions.push({ ...edition(3, 3), status: "inscricoes" } as Edition);
+    data.entries.push({ ...entry(301, 3, 1, null), result: "campeao" } as Entry);
+    expect([...titlesByPlayer(data)]).toEqual(expect.arrayContaining([[1, 0], [2, 2], [3, 0]]));
   });
 
   it("lista do jogo mais recente para o mais antigo, com fase e times", () => {

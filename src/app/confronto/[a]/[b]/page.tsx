@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ChanceBar } from "@/components/ChanceBar";
 import { ShuffleIcon } from "@/components/icons";
+import { Trophy3D } from "@/components/icons3d";
 import { CountUp } from "@/components/RecordsBoard";
 import { RivalryShare } from "@/components/RivalryShare";
 import { RivalrySwap } from "@/components/RivalrySwap";
@@ -108,7 +109,7 @@ export default async function RivalryPage(props: Props) {
     getData(),
   ]);
   if (!loaded) notFound();
-  const { a, b, rivalry } = loaded;
+  const { a, b, rivalry, titles } = loaded;
   const cards = playerItems(data);
   const elo = computeElo(data);
   const chance = elo.chance(a.id, b.id, false);
@@ -135,6 +136,8 @@ export default async function RivalryPage(props: Props) {
     rows.push({ label: "Passou no mata-mata", a: knockouts.a, b: knockouts.b });
   if (finals.a + finals.b > 0) rows.push({ label: "Finais vencidas", a: finals.a, b: finals.b });
 
+  if (titles.a + titles.b > 0) rows.push({ label: "Títulos", a: titles.a, b: titles.b });
+
   const hero = (p: Player, wins: number, side: "a" | "b") => (
     <div
       className={`rivalry-hero-side ${side === "a" ? "slide-from-left" : "slide-from-right"}`}
@@ -143,6 +146,10 @@ export default async function RivalryPage(props: Props) {
         <Avatar name={p.name} photoUrl={p.photoUrl} avatar={p.avatar} size={84} />
         <span className="rivalry-hero-name">{p.name}</span>
         <span className="sr-only">{plural(wins, "vitória", "vitórias")}</span>
+        <span className={`rivalry-hero-titles ${titles[side] ? "" : "is-none"}`}>
+          {titles[side] > 0 && <Trophy3D width={18} height={18} />}
+          {titles[side] > 0 ? plural(titles[side], "título", "títulos") : "Sem título"}
+        </span>
       </Link>
       {/* trocar este lado do confronto por outro jogador */}
       <RivalrySwap

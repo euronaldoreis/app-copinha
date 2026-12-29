@@ -37,7 +37,7 @@ import {
 import { goalsByMatch } from "@/lib/liveServices";
 import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
-import { computeRanking, computeRivalry } from "@/lib/stats";
+import { computeRivalry, titlesByPlayer } from "@/lib/stats";
 import {
   advancingEntries,
   groupStageComplete,
@@ -287,7 +287,7 @@ export default async function EditionTvPage(
   // Abertura de confronto, antes de cada jogo do mata-mata.
   let intro: IntroMatch | null = null;
   if (now && !finished && current.match.stage !== "grupo") {
-    const titles = new Map(computeRanking(data).map((r) => [r.player.id, r.titles]));
+    const titles = titlesByPlayer(data);
     const side = (e: EntryView): IntroSide => ({
       name: e.player.name,
       photoUrl: e.player.photoUrl,
