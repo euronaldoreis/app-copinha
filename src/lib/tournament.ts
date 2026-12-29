@@ -774,6 +774,39 @@ export function standingsByGroup(entries: EntryLike[], matches: MatchLike[]) {
   }));
 }
 
+type Leaver = Pick<EntryLike, "id" | "withdrawnStage"> & { replacedBy: number | null };
+
+/** Quem entrou na vaga de quem: id do substituto -> quem saiu. */
+export function vacancies<E extends Leaver>(entries: E[]): Map<number, E> {
+  return new Map(
+    entries.flatMap((e) =>
+      e.withdrawnStage && e.replacedBy != null ? [[e.replacedBy, e] as const] : [],
+    ),
+  );
+}
+
+/**
+ * Quem avança em cada grupo: os `qualifying` primeiros, e no lugar de quem
+ * desistiu já classificado, quem ficou com a vaga.
+ */
+export function advancingEntries(
+  tables: { rows: { entryId: number }[] }[],
+  entries: Leaver[],
+  qualifying: number,
+): Set<number> {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const out = new Set<number>();
+  for (const { rows } of tables)
+    for (const { entryId } of rows.slice(0, qualifying)) {
+      if (byId.get(entryId)?.withdrawnStage === "grupo") continue;
+      let id = entryId;
+      // O substituto também pode ter saído e passado a vaga adiante.
+      for (let hops = 0; hops < entries.length; hops++) id = byId.get(id)?.replacedBy ?? id;
+      out.add(id);
+    }
+  return out;
+}
+
 export function groupStageComplete(matches: MatchLike[]) {
   return matches.filter((m) => m.stage === "grupo").every(hasScore);
 }

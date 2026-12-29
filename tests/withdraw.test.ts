@@ -24,6 +24,7 @@ import {
 } from "@/lib/services";
 import { computeRanking } from "@/lib/stats";
 import {
+  advancingEntries,
   computeStandings,
   planMatches,
   planWithdrawals,
@@ -32,6 +33,7 @@ import {
   pastWalkovers,
   playOrder,
   standingsByGroup,
+  vacancies,
   withdrawalPlan,
   type EntryLike,
   type FormatConfig,
@@ -279,6 +281,28 @@ describe("saída de jogador já classificado", () => {
     await undoWithdrawal(db, third);
     await undoWithdrawal(db, first);
     expect((await knockoutOf(id)).some((m) => has(m, first))).toBe(true);
+  });
+
+  it("na tabela, avança quem ficou com a vaga, mesmo se ela mudou de mãos duas vezes", async () => {
+    const id = await edition({});
+    await play(id, "grupo");
+    const [first, second, third, fourth] = (await table(id, "A")).map((r) => r.entryId);
+    const inA = async () => {
+      const v = await view(id);
+      const tables = standingsByGroup(v.entries, v.matches).filter((t) => t.label === "A");
+      const swaps = [...vacancies(v.entries)].map(([into, out]) => [out.id, into]);
+      return { up: [...advancingEntries(tables, v.entries, 2)].sort(), swaps };
+    };
+    expect(await inA()).toEqual({ up: [first, second].sort(), swaps: [] });
+    await withdrawEntry(db, first, { substitute: true });
+    expect(await inA()).toEqual({ up: [second, third].sort(), swaps: [[first, third]] });
+    await withdrawEntry(db, third, { substitute: true });
+    const { up, swaps } = await inA();
+    expect(up).toEqual([second, fourth].sort());
+    expect(swaps).toHaveLength(2);
+    // Sem substituto, a vaga continua sendo de quem se classificou.
+    await withdrawEntry(db, second);
+    expect((await inA()).up).toEqual([second, fourth].sort());
   });
 
   it("quem já foi eliminado não tem do que sair", async () => {
