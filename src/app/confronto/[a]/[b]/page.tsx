@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { ChanceBar } from "@/components/ChanceBar";
 import { ShuffleIcon } from "@/components/icons";
 import { Trophy3D } from "@/components/icons3d";
+import { RecentForm } from "@/components/RecentForm";
 import { CountUp } from "@/components/RecordsBoard";
 import { RivalryShare } from "@/components/RivalryShare";
 import { RivalrySwap } from "@/components/RivalrySwap";
@@ -16,7 +17,7 @@ import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { formatDate, plural } from "@/lib/labels";
 import { playerItems } from "@/lib/playerItems";
-import type { Rivalry, RivalryGame } from "@/lib/stats";
+import { computeRecentGames, type RecentGame, type Rivalry, type RivalryGame } from "@/lib/stats";
 import { loadRivalry, rivalryHref, rivalrySummary, sortedPlayers } from "../../load";
 import { Picker } from "../../Picker";
 
@@ -52,6 +53,18 @@ function streakText(a: Player, b: Player, r: Rivalry) {
 
 /** Resultado de um jogo do ponto de vista de A: V, E ou D. */
 const outcome = (g: RivalryGame) => (g.winner === "a" ? "V" : g.winner === "b" ? "D" : "E");
+
+/** "3 vitórias · 1 empate · 1 derrota", só com o que houve. */
+function formText(games: RecentGame[]) {
+  const count = (o: RecentGame["outcome"]) => games.filter((g) => g.outcome === o).length;
+  return [
+    count("V") && plural(count("V"), "vitória", "vitórias"),
+    count("E") && plural(count("E"), "empate", "empates"),
+    count("D") && plural(count("D"), "derrota", "derrotas"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** Uma linha da comparação: valor de cada lado e as barras saindo do centro. */
 function CompareRow({
@@ -112,6 +125,7 @@ export default async function RivalryPage(props: Props) {
   const { a, b, rivalry, titles } = loaded;
   const cards = playerItems(data);
   const elo = computeElo(data);
+  const form = [a, b].map((p) => ({ player: p, games: computeRecentGames(data, p.id, 5) }));
   const chance = elo.chance(a.id, b.id, false);
   const { record, games, biggest, knockouts, finals } = rivalry;
   const total = record.played || 1;
@@ -210,8 +224,8 @@ export default async function RivalryPage(props: Props) {
             </p>
             <p className="rivalry-streak">{streakText(a, b, rivalry)}</p>
             <div className="rivalry-form">
-              <span className="rivalry-form-label">Últimos jogos de {a.name}</span>
-              <ol className="rivalry-form-list" aria-label={`Últimos jogos de ${a.name}, do mais recente`}>
+              <span className="rivalry-form-label">Últimos confrontos para {a.name}</span>
+              <ol className="rivalry-form-list" aria-label={`Últimos confrontos com ${b.name} para ${a.name}, do mais recente`}>
                 {games.slice(0, 5).map((g, i) => (
                   <li
                     key={g.matchId}
@@ -247,6 +261,22 @@ export default async function RivalryPage(props: Props) {
             <p className="mt-3 text-center text-[13px] font-bold text-muted">
               Força {elo.rating(a.id)} x {elo.rating(b.id)}
             </p>
+          </div>
+        </Section>
+      )}
+
+      {form.some((f) => f.games.length > 0) && (
+        <Section title="Últimos 5 jogos" aside="Contra qualquer rival" reveal>
+          <div className="card rivalry-recent">
+            {form.map(({ player, games: last }, i) => (
+              <div key={player.id}>
+                <p className="rivalry-recent-head">
+                  <b className={i === 1 ? "is-b" : ""}>{player.name}</b>
+                  <span>{last.length > 0 ? formText(last) : "Ainda não jogou"}</span>
+                </p>
+                {last.length > 0 && <RecentForm player={player} games={last} />}
+              </div>
+            ))}
           </div>
         </Section>
       )}

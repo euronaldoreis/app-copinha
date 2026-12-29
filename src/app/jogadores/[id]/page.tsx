@@ -7,6 +7,7 @@ import { Avatar } from "@/components/Avatar";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Disclosure, Empty, Section } from "@/components/ui";
 import { ChevronIcon, PencilIcon, SwordsIcon, TrophyIcon } from "@/components/icons";
+import { RecentForm } from "@/components/RecentForm";
 import { Ball3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d";
 import { ProfileCard } from "@/components/ProfileCard";
 import { cardHighlight, TIER_LABELS, tierOf, type CardHighlight, type Tier } from "@/lib/tier";
@@ -267,7 +268,7 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
           {stats.played > 0 ? (
             <>
               <div className="mt-3.5 flex items-end justify-between gap-2">
-                <span className="profile-label">Aproveitamento</span>
+                <span className="profile-label max-[359px]:!tracking-normal">Aproveitamento</span>
                 <span className="num font-pixel text-[20px] leading-none text-accent min-[381px]:text-[22px]">
                   {stats.pct ?? 0}%
                 </span>
@@ -353,35 +354,9 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
 
       {recent.length > 0 && (
         <Section title="Últimos jogos" aside="Do mais recente">
-          <ol className="card recent-form" aria-label={`Últimos jogos de ${player.name}, do mais recente`}>
-            {recent.map((g, i) => (
-              <li key={g.matchId}>
-                <Link
-                  href={`/confronto/${player.id}/${g.opponent.id}`}
-                  className="recent-form-item"
-                  title={`${g.edition.name} · ${g.label}`}
-                  aria-label={`${g.outcome === "V" ? "Vitória" : g.outcome === "D" ? "Derrota" : "Empate"} contra ${g.opponent.name}, ${g.myScore} a ${g.oppScore}`}
-                >
-                  <span
-                    className={`rivalry-form-chip is-${g.outcome} anim-pop`}
-                    style={{ "--i": i } as CSSProperties}
-                  >
-                    {g.outcome}
-                  </span>
-                  <span className="recent-form-opp">{g.opponent.name}</span>
-                  <span className="recent-form-score num">
-                    {g.myScore}x{g.oppScore}
-                    {g.myPens != null && g.oppPens != null && (
-                      <small>
-                        {" "}
-                        ({g.myPens}–{g.oppPens})
-                      </small>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
+          <div className="card">
+            <RecentForm player={player} games={recent} />
+          </div>
         </Section>
       )}
 
