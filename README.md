@@ -60,6 +60,8 @@ Escudos dos times: em Admin → Times, toque no escudo de um time para buscar a 
 
 Seleções: o app reconhece o país pelo nome em português (inclusive apelidos, como "EUA", e variações, como "Brasil 2002" e "Brasil Sub-20") e mostra a bandeira no lugar do escudo, sem cadastrar nada. Um escudo cadastrado à mão tem preferência. A lista fica em `scripts/selecoes.json` e as imagens em `public/bandeiras`, geradas por `scripts/gerar-bandeiras.mjs` a partir do [flag-icons](https://github.com/lipis/flag-icons) (licença MIT).
 
+Atualizações (`/atualizacoes`, com link no fim do Início): o que mudou em cada versão, em novidades, correções e ajustes visuais. A lista fica em `src/lib/changelog.ts`: a cada mudança que os jogadores percebem, acrescente uma linha na versão de cima, ou abra uma nova e acerte o `version` do `package.json` (um teste confere os dois).
+
 Imagens, ícones, fontes, cores e desenhos do app (e como trocar cada um): veja [ASSETS.md](ASSETS.md).
 
 Regras que o site aplica:

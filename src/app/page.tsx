@@ -12,6 +12,8 @@ import { getDb } from "@/db";
 import { currentPlayerId } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import { getWallet } from "@/lib/betServices";
+import { VersionLink } from "@/components/Changelog";
+import { LATEST } from "@/lib/changelog";
 import { getData } from "@/lib/data";
 import { computeElo, type Elo } from "@/lib/elo";
 import { STATUS_LABELS, plural } from "@/lib/labels";
@@ -327,6 +329,8 @@ export default async function HomePage() {
           <Empty>O ranking aparece quando a primeira edição começar.</Empty>
         </Section>
       )}
+
+      <VersionLink version={LATEST.version} title={LATEST.title} />
     </>
   );
 }
