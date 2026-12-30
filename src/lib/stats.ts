@@ -206,6 +206,15 @@ export function computeHeadToHead(data: AllData, playerId: number) {
   );
 }
 
+export type Outcome = "V" | "E" | "D";
+
+/**
+ * Resultado de um jogo para quem fez `mine` gols. Jogo decidido nos pênaltis é
+ * empate, como na tabela e no ranking: a disputa só diz quem passa.
+ */
+const outcomeOf = (mine: number, theirs: number): Outcome =>
+  mine > theirs ? "V" : mine < theirs ? "D" : "E";
+
 /** Um jogo do confronto direto, sempre visto do lado de A. */
 export interface RivalryGame {
   matchId: number;
@@ -220,7 +229,9 @@ export interface RivalryGame {
   bPens: number | null;
   aTeam: string | null;
   bTeam: string | null;
-  /** Quem levou o jogo (no mata-mata, os pênaltis decidem o empate). */
+  /** Resultado no placar para A. Decidido nos pênaltis é empate. */
+  outcome: Outcome;
+  /** Quem passou ou ficou com o jogo (no mata-mata, os pênaltis decidem). */
   winner: "a" | "b" | null;
 }
 
@@ -302,6 +313,7 @@ export function computeRivalry(data: AllData, aId: number, bId: number): Rivalry
         bPens,
         aTeam: aEntry.teamId != null ? (teamById.get(aEntry.teamId) ?? null) : null,
         bTeam: bEntry.teamId != null ? (teamById.get(bEntry.teamId) ?? null) : null,
+        outcome: outcomeOf(aScore, bScore),
         winner: diff > 0 ? "a" : diff < 0 ? "b" : null,
       },
     });
@@ -341,7 +353,7 @@ export function computeRivalry(data: AllData, aId: number, bId: number): Rivalry
 
   let streak: Rivalry["streak"] = null;
   for (const g of games) {
-    const who = g.winner ?? "empate";
+    const who = g.outcome === "V" ? "a" : g.outcome === "D" ? "b" : "empate";
     if (!streak) streak = { who, count: 1 };
     else if (streak.who === who) streak.count++;
     else break;
@@ -367,8 +379,8 @@ export interface RecentGame {
   oppScore: number;
   myPens: number | null;
   oppPens: number | null;
-  /** V, E ou D (no mata-mata, os pênaltis decidem o empate). */
-  outcome: "V" | "E" | "D";
+  /** Resultado no placar. Decidido nos pênaltis é empate. */
+  outcome: Outcome;
 }
 
 /** Os últimos jogos de um jogador, contra qualquer um, do mais recente. */
@@ -402,8 +414,6 @@ export function computeRecentGames(data: AllData, playerId: number, limit = 5): 
     const myPens = isHome ? m.homePens : m.awayPens;
     const oppPens = isHome ? m.awayPens : m.homePens;
     const totalRounds = rounds(edition.id);
-    const diff =
-      myScore - oppScore || (m.stage !== "grupo" ? (myPens ?? 0) - (oppPens ?? 0) : 0);
     out.push({
       key: [edition.number, matchOrder(m, totalRounds), m.id],
       game: {
@@ -415,7 +425,7 @@ export function computeRecentGames(data: AllData, playerId: number, limit = 5): 
         oppScore,
         myPens,
         oppPens,
-        outcome: diff > 0 ? "V" : diff < 0 ? "D" : "E",
+        outcome: outcomeOf(myScore, oppScore),
       },
     });
   }

@@ -93,6 +93,8 @@ describe("confronto direto", () => {
     expect(games[0]).toMatchObject({ aTeam: "Palmeiras", bTeam: "Flamengo", winner: "b" });
     // empate no mata-mata: os pênaltis dizem quem passou
     expect(games[2]).toMatchObject({ aPens: 3, bPens: 4, winner: "b", final: true });
+    // mas o resultado é empate, como na tabela e no ranking
+    expect(games.map((g) => g.outcome)).toEqual(["D", "E", "E", "V"]);
     expect(games[1].winner).toBeNull();
   });
 
@@ -103,6 +105,20 @@ describe("confronto direto", () => {
     expect(r.knockouts).toEqual({ a: 0, b: 2 });
     expect(r.finals).toEqual({ a: 0, b: 1 });
     expect(r.streak).toEqual({ who: "b", count: 1 });
+  });
+
+  it("os resultados jogo a jogo batem com as vitórias, empates e derrotas", () => {
+    const { games, record } = computeRivalry(sample(), 1, 2);
+    const count = (o: string) => games.filter((g) => g.outcome === o).length;
+    expect([count("V"), count("E"), count("D")]).toEqual([record.wins, record.draws, record.losses]);
+  });
+
+  it("decisão nos pênaltis quebra a sequência de vitórias", () => {
+    const data = sample();
+    data.matches = data.matches.filter((m) => m.editionId === 1); // termina na final
+    const r = computeRivalry(data, 1, 2);
+    expect(r.streak).toEqual({ who: "empate", count: 1 });
+    expect(r.knockouts).toEqual({ a: 0, b: 1 });
   });
 
   it("sem jogos entre os dois, volta tudo zerado", () => {
@@ -119,7 +135,7 @@ describe("últimos jogos do jogador", () => {
     expect(games.map((g) => `${g.edition.number} ${g.label} ${g.opponent.name} ${g.myScore}-${g.oppScore} ${g.outcome}`)).toEqual([
       "2 Semifinal Beto 1-2 D",
       "2 Grupo A Beto 2-2 E",
-      "1 Final Beto 1-1 D", // perdeu nos pênaltis
+      "1 Final Beto 1-1 E", // perdeu nos pênaltis: no histórico, empate
       "1 Grupo A Caio 5-0 V",
       "1 Grupo A Beto 3-0 V",
     ]);

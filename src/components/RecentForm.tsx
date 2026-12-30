@@ -24,7 +24,11 @@ export function RecentForm({
             href={`/confronto/${player.id}/${g.opponent.id}`}
             className="recent-form-item"
             title={`${g.edition.name} · ${g.label}`}
-            aria-label={`${OUTCOME[g.outcome]} contra ${g.opponent.name}, ${g.myScore} a ${g.oppScore}`}
+            aria-label={`${OUTCOME[g.outcome]} contra ${g.opponent.name}, ${g.myScore} a ${g.oppScore}${
+              g.myPens != null && g.oppPens != null
+                ? `, ${g.myPens > g.oppPens ? "venceu" : "perdeu"} nos pênaltis por ${Math.max(g.myPens, g.oppPens)} a ${Math.min(g.myPens, g.oppPens)}`
+                : ""
+            }`}
           >
             <span
               className={`rivalry-form-chip is-${g.outcome} anim-pop`}

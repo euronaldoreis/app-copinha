@@ -46,13 +46,16 @@ function verdict(a: Player, b: Player, r: Rivalry) {
 function streakText(a: Player, b: Player, r: Rivalry) {
   const s = r.streak;
   if (!s) return "";
-  if (s.who === "empate") return s.count === 1 ? "O último jogo foi empate" : `${s.count} empates seguidos`;
+  if (s.who === "empate") {
+    if (s.count > 1) return `${s.count} empates seguidos`;
+    const passed = r.games[0].winner;
+    return passed
+      ? `Empate no último jogo, e ${(passed === "a" ? a : b).name} venceu nos pênaltis`
+      : "O último jogo foi empate";
+  }
   const who = s.who === "a" ? a.name : b.name;
   return s.count === 1 ? `${who} venceu o último jogo` : `${who} venceu os últimos ${s.count}`;
 }
-
-/** Resultado de um jogo do ponto de vista de A: V, E ou D. */
-const outcome = (g: RivalryGame) => (g.winner === "a" ? "V" : g.winner === "b" ? "D" : "E");
 
 /** "3 vitórias · 1 empate · 1 derrota", só com o que houve. */
 function formText(games: RecentGame[]) {
@@ -229,11 +232,11 @@ export default async function RivalryPage(props: Props) {
                 {games.slice(0, 5).map((g, i) => (
                   <li
                     key={g.matchId}
-                    className={`rivalry-form-chip is-${outcome(g)} anim-pop`}
+                    className={`rivalry-form-chip is-${g.outcome} anim-pop`}
                     style={{ "--i": 9 + i } as CSSProperties}
                     title={`${g.edition.name} · ${g.aScore} x ${g.bScore}`}
                   >
-                    {outcome(g)}
+                    {g.outcome}
                   </li>
                 ))}
               </ol>
@@ -303,7 +306,7 @@ export default async function RivalryPage(props: Props) {
                 <li key={g.matchId} className="anim-row" style={{ "--i": Math.min(i, 12) } as CSSProperties}>
                   <Link
                     href={`/edicoes/${g.edition.id}`}
-                    className={`rivalry-game card is-${outcome(g)}`}
+                    className={`rivalry-game card is-${g.outcome}`}
                   >
                     <span className="rivalry-game-tag">
                       <span className="truncate">

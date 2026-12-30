@@ -65,7 +65,7 @@ Imagens, ícones, fontes, cores e desenhos do app (e como trocar cada um): veja 
 Regras que o site aplica:
 
 - Desempate nos grupos: pontos, vitórias, saldo, gols pró, confronto direto e, por último, a ordem do sorteio.
-- Empate no mata-mata exige o placar dos pênaltis. Nas estatísticas, esse jogo conta como empate.
+- Empate no mata-mata exige o placar dos pênaltis. Nas estatísticas, no histórico e no confronto, esse jogo conta como empate; quem venceu a disputa aparece como quem passou.
 - Corrigir um placar antigo refaz o mata-mata: se o confronto seguinte mudar, o placar dele é apagado.
 
 ## Colocar no ar
