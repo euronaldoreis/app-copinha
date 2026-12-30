@@ -8,6 +8,7 @@ import {
   drawChoiceGroupsAction,
   redoTeamDrawAction,
   redrawFromBansAction,
+  redrawSharedTeamAction,
   drawChoiceTeamsAction,
   removeTeamChoiceAction,
   resetTeamChoicesAction,
@@ -25,6 +26,7 @@ import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
 import { TeamAutocomplete } from "./TeamAutocomplete";
 import { TeamShield } from "./TeamShield";
+import { DrawModeSwitch } from "./SharedTeam";
 import { ChoiceSteps } from "./TeamChoiceSteps";
 import { ShuffleIcon, TvIcon } from "./icons";
 import { TvSwitch } from "./TvSwitch";
@@ -60,6 +62,7 @@ function UndoButton({ label, onClick, disabled }: { label: string; onClick: () =
 export function TeamChoiceAdmin({
   editionId,
   previousName,
+  oneTeam,
   withGroups,
   locked,
   canRedo,
@@ -71,6 +74,8 @@ export function TeamChoiceAdmin({
   editionId: number;
   /** Edição que define a ordem da vez (null = sem anterior encerrada). */
   previousName: string | null;
+  /** O sorteio tira um time só, para todos. */
+  oneTeam: boolean;
   /** Edição com grupos: depois dos times, há o botão de sortear os grupos. */
   withGroups: boolean;
   /** A tabela já foi gerada: só dá para ver, não mudar. */
@@ -162,7 +167,7 @@ export function TeamChoiceAdmin({
     const ok = await ask({
       title: "Refazer sorteio",
       message:
-        "Tirar os times sorteados de todos os jogadores e sortear de novo? Os times citados e os banimentos continuam.",
+        `Tirar ${oneTeam ? "o time sorteado" : "os times sorteados"} de todos os jogadores e sortear de novo? Os times citados e os banimentos continuam.`,
       confirmLabel: "Refazer",
       danger: true,
     });
@@ -173,7 +178,7 @@ export function TeamChoiceAdmin({
   const redoDraw = async () => {
     const ok = await ask({
       title: "Refazer sorteio",
-      message: `Sortear de novo os times de todos os jogadores? ${withGroups ? "Grupos e jogos continuam" : "Os jogos continuam"} como estão. ${
+      message: `${oneTeam ? "Sortear outro time para todos" : "Sortear de novo os times de todos os jogadores"}? ${withGroups ? "Grupos e jogos continuam" : "Os jogos continuam"} como estão. ${
         tvView === "edicao"
           ? "A TV está no modo da edição: para ela revelar o novo sorteio, volte antes para a tela do sorteio."
           : "A TV revela o novo sorteio."
@@ -203,13 +208,23 @@ export function TeamChoiceAdmin({
     });
     if (ok) act(() => redrawFromBansAction(editionId, missing), () => setMissing([]));
   };
+  // O time de todos não tem no jogo: sai outro dos que sobraram.
+  const sharedNow = oneTeam ? [...state.teamOf.values()][0] : undefined;
+  const redrawShared = async () => {
+    const ok = await ask({
+      title: "Sortear outro time",
+      message: `${sharedNow} não tem no jogo? Sai outro time para todos. Só o time muda; jogos e grupos continuam. A TV mostra o novo sorteio.`,
+      confirmLabel: "Sortear",
+    });
+    if (ok) act(() => redrawSharedTeamAction(editionId), () => setShowDraws(false));
+  };
   const pickedNames = state.picks.map((p) => p.team);
   const open = state.picks.filter((p) => !state.bannedBy.has(foldTeam(p.team)));
 
   return (
     <div className="flex flex-col gap-5">
       <div className="card flex flex-col gap-4 p-4">
-        <ChoiceSteps state={state} withGroups={withGroups} groupsDone={locked} />
+        <ChoiceSteps state={state} oneTeam={oneTeam} withGroups={withGroups} groupsDone={locked} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href={`/edicoes/${editionId}/escolha/tv`}
@@ -354,8 +369,11 @@ export function TeamChoiceAdmin({
           )}
           {state.phase === "sorteio" ? (
             <>
+              <DrawModeSwitch editionId={editionId} oneTeam={oneTeam} hasTeams={state.draws.length > 0} />
               <p className="text-body text-muted">
-                Um toque sorteia todos os times. A TV revela um por um, sozinha.
+                {oneTeam
+                  ? "Um toque sorteia o time de todos, e a TV revela sozinha."
+                  : "Um toque sorteia todos os times. A TV revela um por um, sozinha."}
                 {withGroups && " Os grupos são sorteados depois, em outro botão."}
               </p>
               <button
@@ -365,7 +383,7 @@ export function TeamChoiceAdmin({
                 disabled={pending}
               >
                 <ShuffleIcon width={20} height={20} />
-                {pending ? "Sorteando..." : "Sortear times"}
+                {pending ? "Sorteando..." : oneTeam ? "Sortear o time" : "Sortear times"}
               </button>
             </>
           ) : (
@@ -373,9 +391,13 @@ export function TeamChoiceAdmin({
               <p className="text-body text-muted">
                 {locked
                   ? `${withGroups ? "Times e grupos sorteados" : "Times sorteados"}, e a tabela de jogos já está pronta. Quando a TV terminar de revelar, mande ela mostrar a edição.`
-                  : `Os times já foram sorteados, e a TV está revelando um por um. Aqui eles ficam escondidos para não estragar a surpresa. ${
+                  : `${
+                      oneTeam
+                        ? "O time de todos já foi sorteado, e a TV está revelando. Aqui ele fica escondido"
+                        : "Os times já foram sorteados, e a TV está revelando um por um. Aqui eles ficam escondidos"
+                    } para não estragar a surpresa. ${
                       withGroups
-                        ? "Quando a TV mostrar o último time, sorteie os grupos: a tabela de jogos é gerada junto."
+                        ? `Quando a TV mostrar o ${oneTeam ? "time" : "último time"}, sorteie os grupos: a tabela de jogos é gerada junto.`
                         : "Depois, na edição, é só gerar a tabela."
                     }`}
               </p>
@@ -392,9 +414,24 @@ export function TeamChoiceAdmin({
                 aria-pressed={showDraws}
                 onClick={() => setShowDraws((v) => !v)}
               >
-                {showDraws ? "Esconder times sorteados" : "Ver times sorteados"}
+                {showDraws
+                  ? `Esconder ${oneTeam ? "o time sorteado" : "times sorteados"}`
+                  : `Ver ${oneTeam ? "o time sorteado" : "times sorteados"}`}
               </button>
-              {canRedraw && (
+              {canRedraw && oneTeam && (
+                <div className="choice-redraw">
+                  <p className="label">Time que não tem no jogo</p>
+                  <p className="text-body text-muted">
+                    {sharedNow} não existe no jogo? Sai outro para todos, dos que sobraram dos
+                    banimentos.
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={redrawShared} disabled={pending}>
+                    <ShuffleIcon width={20} height={20} />
+                    Sortear outro time
+                  </button>
+                </div>
+              )}
+              {canRedraw && !oneTeam && (
                 <div className="choice-redraw">
                   <p className="label">Time que não tem no jogo</p>
                   <p className="text-body text-muted">
@@ -496,7 +533,7 @@ export function TeamChoiceAdmin({
                   <span className="min-w-0 flex-1 truncate">
                     Vai jogar de <b>{drawOf(p.id)}</b>
                   </span>
-                  {canRedraw && (
+                  {canRedraw && !oneTeam && (
                     <label className="choice-missing">
                       <input
                         type="checkbox"

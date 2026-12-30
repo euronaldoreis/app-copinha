@@ -21,6 +21,7 @@ export default async function TeamChoiceTvPage(
       editionName={loaded.edition.name}
       players={loaded.players}
       choices={loaded.choices}
+      oneTeam={loaded.edition.oneTeam}
       withGroups={loaded.edition.format === "grupos"}
       groups={loaded.groups}
       remote={{ view: loaded.edition.tvView, seq: loaded.edition.tvSeq }}

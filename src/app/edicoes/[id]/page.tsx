@@ -9,6 +9,7 @@ import {
 } from "@/components/ChampionParty";
 import { BetBanner } from "@/components/BetBrand";
 import { DrawPanel } from "@/components/DrawPanel";
+import { DrawModeSwitch, SharedTeamControls } from "@/components/SharedTeam";
 import { EntryControls } from "@/components/EntryControls";
 import { EditionHeader } from "@/components/EditionHeader";
 import { TvSwitch } from "@/components/TvSwitch";
@@ -591,7 +592,8 @@ function Participants({
             team={e.team?.name ?? null}
             result={e.result}
             manual={manual}
-            useTeams={view.edition.useTeams}
+            // um time para todos muda num lugar só, em "Sorteio e início"
+            useTeams={view.edition.useTeams && !view.edition.oneTeam}
             knownTeams={knownTeams}
             takenTeams={view.entries
               .filter((x) => x.id !== e.id && x.team)
@@ -654,6 +656,15 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
   const manual = format === "manual";
   const setup = edition.status === "inscricoes";
 
+  // Um time para todos: o que saiu no sorteio (null enquanto não saiu).
+  const sharedTeam = edition.oneTeam ? (entries.find((e) => e.team)?.team?.name ?? null) : null;
+  const people = entries.map(({ player: p }) => ({
+    id: p.id,
+    name: p.name,
+    photoUrl: p.photoUrl,
+    avatar: p.avatar,
+  }));
+
   const played = matches.filter((m) => m.homeScore != null).length;
   const partyPerson = (result: string): PartyPerson | null => {
     const e = entries.find((entry) => entry.result === result);
@@ -699,6 +710,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
         edition={edition}
         played={played}
         total={matches.length}
+        sharedTeam={sharedTeam}
         actions={
           (admin || (!manual && !setup)) && (
             <>
@@ -813,6 +825,24 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
             {configProblem && (
               <p className="text-body text-danger">{configProblem}</p>
             )}
+            {edition.useTeams && (
+              <DrawModeSwitch
+                editionId={edition.id}
+                oneTeam={edition.oneTeam}
+                hasTeams={entries.some((e) => e.teamId != null)}
+              />
+            )}
+            {edition.useTeams && edition.oneTeam && (
+              <SharedTeamControls
+                // recria o campo quando o time muda no servidor
+                key={sharedTeam}
+                editionId={edition.id}
+                team={sharedTeam}
+                knownTeams={knownTeams}
+                players={people}
+                canRedraw={false}
+              />
+            )}
             <div className="flex flex-wrap items-center gap-2">
               {edition.useTeams && (
                 <Link href={`/edicoes/${edition.id}/escolha`} className="btn">
@@ -823,6 +853,8 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
                 <DrawPanel
                   editionId={edition.id}
                   hasTeams={entries.some((e) => e.teamId != null)}
+                  oneTeam={edition.oneTeam}
+                  players={people}
                 />
               )}
               <StartPanel

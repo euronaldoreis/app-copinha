@@ -692,9 +692,11 @@ export async function setParticipants(
     const add = [...wanted].filter((id) => !have.has(id));
     if (add.length) {
       let seed = current.reduce((max, e) => Math.max(max, e.seed), -1);
+      // Um time para todos: quem chega depois do sorteio já joga com ele.
+      const teamId = edition.oneTeam ? (current.find((e) => e.teamId)?.teamId ?? null) : null;
       await tx
         .insert(entries)
-        .values(add.map((playerId) => ({ editionId, playerId, seed: ++seed })));
+        .values(add.map((playerId) => ({ editionId, playerId, seed: ++seed, teamId })));
     }
   });
 }
@@ -705,6 +707,127 @@ export async function setTeamPool(db: Db, editionId: number, names: unknown[]) {
     .update(editions)
     .set({ teamPool: cleanTeamList(names) })
     .where(eq(editions.id, editionId));
+}
+
+// ---------------------------------------------------------------------------
+// Um time para todos: o sorteio tira um time só, e a turma inteira joga com ele.
+
+/**
+ * Modo do sorteio: um time para cada jogador ou um só para todos. O que já
+ * tinha sido sorteado no outro modo é apagado.
+ */
+export async function setOneTeam(db: Db, editionId: number, oneTeam: boolean) {
+  const edition = await getEdition(db, editionId);
+  if (!edition.useTeams)
+    throw new UserError("Esta edição é só com os jogadores, sem times.");
+  if (edition.status !== "inscricoes" || edition.format === "manual")
+    throw new UserError("O modo do sorteio só muda antes de gerar a tabela.");
+  if (edition.oneTeam === oneTeam) return;
+  await db.transaction(async (tx) => {
+    await tx.update(editions).set({ oneTeam }).where(eq(editions.id, editionId));
+    await clearEditionTeams(tx, editionId);
+    await dropDraws(tx, editionId);
+  });
+}
+
+/** Apaga os registros do sorteio (as escolhas e os banimentos continuam). */
+const dropDraws = (tx: Db, editionId: number) =>
+  tx
+    .delete(teamChoices)
+    .where(
+      and(
+        eq(teamChoices.editionId, editionId),
+        inArray(teamChoices.kind, ["sorteio", "resorteio"]),
+      ),
+    );
+
+/** Time com que todos jogam agora, ou null se ainda não saiu. */
+async function sharedTeam(db: Db, editionId: number) {
+  const [row] = await db
+    .select({ id: teams.id, name: teams.name })
+    .from(entries)
+    .innerJoin(teams, eq(entries.teamId, teams.id))
+    .where(eq(entries.editionId, editionId))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Põe todos com o mesmo time e, com `kind`, registra para a TV do sorteio. */
+async function giveToAll(
+  tx: Db,
+  editionId: number,
+  name: string,
+  kind?: "sorteio" | "resorteio",
+) {
+  const team = await ensureTeam(tx, name);
+  const rows = await tx
+    .update(entries)
+    .set({ teamId: team.id })
+    .where(eq(entries.editionId, editionId))
+    .returning({ playerId: entries.playerId });
+  if (kind && rows.length)
+    await tx
+      .insert(teamChoices)
+      .values(rows.map(({ playerId }) => ({ editionId, playerId, kind, team: team.name })));
+  return team.name;
+}
+
+/** Sorteio de um time para todos. */
+export interface SharedDraw {
+  team: string;
+  /** Times que estavam na urna (inclui o sorteado). */
+  drawnFrom: string[];
+  /** Veio da escolha dos times: quem revela é a TV dela. */
+  onTv: boolean;
+}
+
+const MODE_ONE = "Nesta edição todos jogam com o mesmo time: sorteie outro para todos.";
+
+/**
+ * O time de todos não tem no jogo: sorteia outro, mesmo com placares (muda só o
+ * time). Saem da urna os que sobraram da lista e, sem eles, o último banido. O
+ * que não tem no jogo sai da lista.
+ */
+export async function redrawSharedTeam(db: Db, editionId: number): Promise<SharedDraw> {
+  const edition = await getEdition(db, editionId);
+  if (!edition.useTeams || !edition.oneTeam)
+    throw new UserError("Nesta edição cada um joga com o seu time.");
+  if (edition.status === "encerrada") throw new UserError("A edição já terminou.");
+  const previous = await sharedTeam(db, editionId);
+  if (!previous) throw new UserError("O time de todos ainda não foi sorteado.");
+  const { free, banned } = await editionLeftovers(db, edition);
+  const drawnFrom = free.length ? free : banned;
+  if (drawnFrom.length === 0)
+    throw new UserError("Não sobrou time para sortear. Escreva outro time para todos.");
+  const picked = free.length ? shuffle(free)[0] : banned[0];
+  const choices = await listTeamChoices(db, editionId);
+  const fromChoice = choices.some((c) => c.kind === "sorteio");
+  const { order } = choiceTurnOrder(await loadAll(db), editionId);
+  const onTv = choiceState(order, choices).phase === "concluida";
+  const team = await db.transaction(async (tx) => {
+    const name = await giveToAll(tx, editionId, picked, fromChoice ? "resorteio" : undefined);
+    await tx
+      .update(editions)
+      .set({
+        teamPool: cleanTeamList([
+          ...edition.teamPool.filter((t) => foldTeam(t) !== foldTeam(previous.name)),
+          name,
+        ]),
+      })
+      .where(eq(editions.id, editionId));
+    return name;
+  });
+  return { team, drawnFrom: drawnFrom.map((t) => (t === picked ? team : t)), onTv };
+}
+
+/** Escreve à mão o time com que todos jogam. */
+export async function setSharedTeam(db: Db, editionId: number, rawName: unknown) {
+  const edition = await getEdition(db, editionId);
+  if (!edition.useTeams || !edition.oneTeam)
+    throw new UserError("Nesta edição cada um joga com o seu time.");
+  const name = clean(rawName, 60);
+  if (!name) throw new UserError("Informe o time.");
+  await db.transaction((tx) => giveToAll(tx, editionId, name));
 }
 
 // ---------------------------------------------------------------------------
@@ -923,6 +1046,11 @@ export async function drawRemainingTeams(db: Db, editionId: number) {
     throw new UserError("O sorteio começa depois dos banimentos.");
   if (state.phase === "concluida")
     throw new UserError("Todos os times já foram sorteados.");
+  if ((await getEdition(db, editionId)).oneTeam)
+    return db.transaction(async (tx) => {
+      const team = await giveToAll(tx, editionId, shuffle(state.undrawn)[0], "sorteio");
+      return playerIds.map((playerId) => ({ playerId, team }));
+    });
   const drawnPlayers = new Set(state.draws.map((d) => d.playerId));
   const waiting = shuffle(playerIds.filter((id) => !drawnPlayers.has(id)));
   const pool = shuffle(state.undrawn);
@@ -968,14 +1096,7 @@ export async function resetTeamDraw(db: Db, editionId: number) {
   await choiceContext(db, editionId);
   await db.transaction(async (tx) => {
     await clearEditionTeams(tx, editionId);
-    await tx
-      .delete(teamChoices)
-      .where(
-        and(
-          eq(teamChoices.editionId, editionId),
-          inArray(teamChoices.kind, ["sorteio", "resorteio"]),
-        ),
-      );
+    await dropDraws(tx, editionId);
   });
 }
 
@@ -988,7 +1109,7 @@ export async function resetTeamDraw(db: Db, editionId: number) {
 export async function redoTeamDraw(
   db: Db,
   editionId: number,
-): Promise<{ draw: DrawAssignment[]; onTv: boolean }> {
+): Promise<{ draw?: DrawAssignment[]; shared?: SharedDraw; onTv: boolean }> {
   const edition = await getEdition(db, editionId);
   if (!edition.useTeams)
     throw new UserError("Esta edição é só com os jogadores, sem times.");
@@ -1009,6 +1130,10 @@ export async function redoTeamDraw(
     .innerJoin(players, eq(entries.playerId, players.id))
     .innerJoin(teams, eq(entries.teamId, teams.id))
     .where(eq(entries.editionId, editionId));
+  if (edition.oneTeam) {
+    const shared = await redoSharedDraw(db, edition, rows[0]?.teamName ?? "");
+    return { shared, onTv: shared.onTv };
+  }
   if (new Set(rows.map((r) => r.entry.teamId)).size < 2)
     throw new UserError("São precisos pelo menos 2 participantes com times diferentes.");
 
@@ -1055,6 +1180,24 @@ export async function redoTeamDraw(
   });
 }
 
+/** Refaz o sorteio do time de todos: sai outro da lista (o de agora volta para ela). */
+async function redoSharedDraw(db: Db, edition: Edition, current: string): Promise<SharedDraw> {
+  const editionId = edition.id;
+  const drawnFrom = edition.teamPool.filter((t) => foldTeam(t) !== foldTeam(current));
+  if (drawnFrom.length === 0)
+    throw new UserError("Não há outro time na lista do sorteio. Escreva o time de todos em Configurações.");
+  const picked = shuffle(drawnFrom)[0];
+  const choices = await listTeamChoices(db, editionId);
+  const fromChoice = choices.some((c) => c.kind === "sorteio");
+  const { order } = choiceTurnOrder(await loadAll(db), editionId);
+  const onTv = choiceState(order, choices).phase === "concluida";
+  const team = await db.transaction(async (tx) => {
+    if (fromChoice) await dropDraws(tx, editionId);
+    return giveToAll(tx, editionId, picked, fromChoice ? "sorteio" : undefined);
+  });
+  return { team, drawnFrom: drawnFrom.map((t) => (t === picked ? team : t)), onTv };
+}
+
 /**
  * Time sorteado que não tem no jogo: sorteia de novo, só para os jogadores
  * marcados, entre os últimos times banidos (tantos quantos forem os
@@ -1069,6 +1212,7 @@ export async function redrawFromBans(
   const edition = await getEdition(db, editionId);
   if (!edition.useTeams)
     throw new UserError("Esta edição é só com os jogadores, sem times.");
+  if (edition.oneTeam) throw new UserError(MODE_ONE);
   if (edition.status === "encerrada")
     throw new UserError("A edição já terminou.");
   const { order: playerIds } = choiceTurnOrder(await loadAll(db), editionId);
@@ -1138,6 +1282,7 @@ export async function redrawEntryTeam(db: Db, entryId: number): Promise<EntryRed
   const edition = await getEdition(db, editionId);
   if (!edition.useTeams)
     throw new UserError("Esta edição é só com os jogadores, sem times.");
+  if (edition.oneTeam) throw new UserError(MODE_ONE);
   if (edition.status !== "andamento")
     throw new UserError("Só dá para sortear outro time com a edição em andamento.");
   const rows = await db
@@ -1210,6 +1355,8 @@ async function getEntry(db: Db, entryId: number) {
  */
 export async function setEntryTeam(db: Db, entryId: number, teamName: unknown) {
   const entry = await getEntry(db, entryId);
+  if ((await getEdition(db, entry.editionId)).oneTeam)
+    return setSharedTeam(db, entry.editionId, teamName);
   const name = clean(teamName, 60);
   if (!name) {
     const edition = await getEdition(db, entry.editionId);
@@ -1526,11 +1673,22 @@ export interface DrawAssignment {
   teamName: string;
 }
 
-/** Sorteia um time da lista para cada participante. */
-export async function drawTeams(
-  db: Db,
-  editionId: number,
-): Promise<DrawAssignment[]> {
+/** Sorteia um time só da lista, para todos os participantes. */
+export async function drawSharedTeam(db: Db, editionId: number): Promise<SharedDraw> {
+  const { edition } = await drawContext(db, editionId);
+  if (edition.teamPool.length === 0)
+    throw new UserError("Coloque os times na lista do sorteio, em Configurações.");
+  const picked = shuffle(edition.teamPool)[0];
+  const team = await db.transaction((tx) => giveToAll(tx, editionId, picked));
+  return {
+    team,
+    drawnFrom: edition.teamPool.map((t) => (t === picked ? team : t)),
+    onTv: false,
+  };
+}
+
+/** O que todo sorteio de times precisa: edição por começar, com times e gente. */
+async function drawContext(db: Db, editionId: number) {
   const edition = await getEdition(db, editionId);
   if (!edition.useTeams)
     throw new UserError("Esta edição é só com os jogadores, sem times.");
@@ -1545,6 +1703,16 @@ export async function drawTeams(
     throw new UserError(
       "Adicione pelo menos 2 participantes antes de sortear.",
     );
+  return { edition, rows };
+}
+
+/** Sorteia um time da lista para cada participante. */
+export async function drawTeams(
+  db: Db,
+  editionId: number,
+): Promise<DrawAssignment[]> {
+  const { edition, rows } = await drawContext(db, editionId);
+  if (edition.oneTeam) throw new UserError(MODE_ONE);
   if (edition.teamPool.length < rows.length)
     throw new UserError(
       `Faltam times para o sorteio: são ${rows.length} participantes e ${edition.teamPool.length} times na lista.`,
@@ -2001,7 +2169,8 @@ export async function addLateEntry(
   let teamName = clean(input.team, 60);
   let drawnFrom: string[] | null = null;
   let wasBanned = false;
-  if (edition.useTeams && input.drawTeam) {
+  if (edition.oneTeam) teamName = (await sharedTeam(db, editionId))?.name ?? teamName;
+  else if (edition.useTeams && input.drawTeam) {
     const { free, banned } = await editionLeftovers(db, edition);
     const urn = input.includeBanned ? [...free, ...banned] : free;
     if (urn.length === 0)
@@ -2020,7 +2189,7 @@ export async function addLateEntry(
   let teamId: number | null = null;
   if (teamName) {
     const team = await ensureTeam(db, teamName);
-    if (current.some((e) => e.teamId === team.id))
+    if (!edition.oneTeam && current.some((e) => e.teamId === team.id))
       throw new UserError(`${team.name} já está com outro participante.`);
     teamId = team.id;
   }

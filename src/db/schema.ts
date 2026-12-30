@@ -99,6 +99,8 @@ export const editions = sqliteTable("editions", {
   status: text("status").notNull().default("inscricoes"),
   /** Falso = torneio só com os jogadores, sem times. */
   useTeams: integer("use_teams", { mode: "boolean" }).notNull().default(true),
+  /** O sorteio tira um time só, com que todos jogam. */
+  oneTeam: integer("one_team", { mode: "boolean" }).notNull().default(false),
   /** Times disponíveis para o sorteio (JSON com os nomes). */
   teamPool: text("team_pool", { mode: "json" })
     .$type<string[]>()

@@ -100,6 +100,21 @@ export interface ChoiceState {
 }
 
 /**
+ * Sorteios (e trocas de time que não tem no jogo) na ordem em que a TV revela:
+ * um por jogador. Com um time para todos, os registros da turma são um só.
+ */
+export function revealsOf(state: Pick<ChoiceState, "draws" | "redraws">, oneTeam: boolean): ChoiceRow[][] {
+  const rows = [...state.draws, ...state.redraws].sort((a, b) => a.id - b.id);
+  const out: ChoiceRow[][] = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (oneTeam && last && last[0].kind === row.kind && last[0].team === row.team) last.push(row);
+    else out.push([row]);
+  }
+  return out;
+}
+
+/**
  * Em que fase está a escolha, a partir dos participantes (`playerIds`, já na
  * ordem de jogada, ver turnOrder) e do que já foi lançado. Escolhas de quem
  * saiu da edição não contam.

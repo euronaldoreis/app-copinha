@@ -329,7 +329,7 @@ export async function redrawEntryTeamAction(
 /** Refaz o sorteio dos times com a tabela já gerada (antes do 1º placar). */
 export async function redoTeamDrawAction(
   editionId: number,
-): Promise<{ error?: string; draw?: svc.DrawAssignment[]; onTv?: boolean }> {
+): Promise<{ error?: string; draw?: svc.DrawAssignment[]; shared?: svc.SharedDraw; onTv?: boolean }> {
   let result: Awaited<ReturnType<typeof svc.redoTeamDraw>> | null = null;
   const state = await run(async () => {
     result = await svc.redoTeamDraw(getDb(), editionId);
@@ -360,6 +360,36 @@ export async function drawTeamsAction(
     draw = await svc.drawTeams(getDb(), editionId);
   });
   return state?.error ? { error: state.error } : { draw };
+}
+
+type SharedDrawState = { error?: string; shared?: svc.SharedDraw };
+
+async function runShared(draw: () => Promise<svc.SharedDraw>): Promise<SharedDrawState> {
+  let shared: svc.SharedDraw | undefined;
+  const state = await run(async () => {
+    shared = await draw();
+  });
+  return state?.error ? { error: state.error } : { shared };
+}
+
+/** Modo do sorteio dos times: um para cada jogador ou um só para todos. */
+export async function setOneTeamAction(editionId: number, oneTeam: boolean) {
+  return run(() => svc.setOneTeam(getDb(), editionId, oneTeam));
+}
+
+/** Sorteia o time de todos. */
+export async function drawSharedTeamAction(editionId: number) {
+  return runShared(() => svc.drawSharedTeam(getDb(), editionId));
+}
+
+/** O time de todos não tem no jogo: sorteia outro. */
+export async function redrawSharedTeamAction(editionId: number) {
+  return runShared(() => svc.redrawSharedTeam(getDb(), editionId));
+}
+
+/** Escreve à mão o time de todos. */
+export async function setSharedTeamAction(_prev: ActionState, fd: FormData) {
+  return run(() => svc.setSharedTeam(getDb(), id(fd, "editionId"), fd.get("team")));
 }
 
 /**

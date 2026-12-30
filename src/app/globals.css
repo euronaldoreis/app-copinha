@@ -7285,6 +7285,32 @@ label:has(> input[type="date"]) {
     height: 9em !important;
     border-radius: 1.3em;
   }
+  /* a turma no pacote e na figurinha: um time para todos */
+  .pack-crowd {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    place-content: center;
+    gap: 0.35em;
+    overflow: hidden;
+  }
+  .pack-crowd > span {
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1;
+    border-radius: 0.6em !important;
+  }
+  .pack-crowd > b {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 0.6em;
+    background: #14307e;
+    color: #ffffff;
+    font-size: 1.6em;
+  }
+  .sticker-front .sticker-art > .pack-crowd {
+    padding: 0.7em;
+  }
   .pack-owner {
     max-width: 100%;
     overflow: hidden;
