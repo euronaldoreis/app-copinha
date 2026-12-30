@@ -55,6 +55,7 @@ export function BetSlip({
   editionId,
   canCollect,
   allInNote,
+  note,
   place,
   cancel,
   close,
@@ -63,7 +64,8 @@ export function BetSlip({
   name: string;
   /** Null no empate. */
   side: MatchSide | null;
-  odds: number;
+  /** Null: resultado quase certo, sem aposta. */
+  odds: number | null;
   /** Por que não dá mais para apostar, ou null. */
   closed: string | null;
   /** Aposta que esta substitui. */
@@ -73,6 +75,8 @@ export function BetSlip({
   canCollect: boolean;
   /** Aviso para quem vai apostar tudo. */
   allInNote?: string;
+  /** Aviso antes de confirmar. */
+  note?: string;
   place: (stake: number, odds: number) => Promise<ActionState>;
   cancel: (betId: number) => Promise<ActionState>;
   close: () => void;
@@ -124,11 +128,13 @@ export function BetSlip({
             <i>{kicker}</i>
             <b>{name}</b>
           </span>
-          <span className="num bet-slip-odd">{formatOdds(odds)}</span>
+          <span className="num bet-slip-odd">{odds == null ? "–" : formatOdds(odds)}</span>
         </div>
 
-        {closed ? (
-          <p className="bet-slip-empty">{closed}</p>
+        {closed || odds == null ? (
+          <p className="bet-slip-empty">
+            {closed ?? "Esse resultado já está quase certo: não dá mais para apostar nele."}
+          </p>
         ) : available === 0 ? (
           <>
             <p className="bet-slip-empty">
@@ -171,6 +177,7 @@ export function BetSlip({
                 {payout(stake, odds)}
               </b>
             </p>
+            {note && <p className="bet-slip-note">{note}</p>}
             {allInNote && stake === available && <p className="bet-slip-note">{allInNote}</p>}
             <button
               type="button"

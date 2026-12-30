@@ -8469,6 +8469,32 @@ label:has(> input[type="date"]) {
   font-weight: 900;
   color: #fff;
 }
+/* Com a bola rolando: se dá para apostar agora, e a espera até a aposta valer. */
+.bet-live-bar {
+  margin: -2px 0 9px;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+.bet-live-bar.is-open {
+  color: #7cf06a;
+}
+.bet-hold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 0.24);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
 .bet-admin {
   display: flex;
   flex-wrap: wrap;
@@ -8524,12 +8550,10 @@ label:has(> input[type="date"]) {
 }
 .bet-slip-pick i {
   display: block;
-  overflow: hidden;
   font-size: 13.5px;
   font-style: normal;
   font-weight: 800;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
   color: var(--color-muted);
 }
 .bet-slip-pick b {
@@ -8547,6 +8571,18 @@ label:has(> input[type="date"]) {
   font-size: 28px;
   font-weight: 900;
   color: var(--color-accent);
+}
+@media (max-width: 359px) {
+  .bet-slip-pick {
+    gap: 9px;
+    padding-right: 42px;
+  }
+  .bet-slip-pick b {
+    font-size: 17px;
+  }
+  .bet-slip-odd {
+    font-size: 22px;
+  }
 }
 .bet-slip-close {
   position: absolute;

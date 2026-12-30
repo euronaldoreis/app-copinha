@@ -20,6 +20,8 @@ export interface Ticket {
   about: string;
   /** Placar, se já saiu: "2 x 1". */
   score: string | null;
+  /** Por que foi devolvida (só nas apostas ao vivo). */
+  why?: string;
   stake: number;
   odds: number;
 }
@@ -54,6 +56,7 @@ export function BetTickets({ tickets }: { tickets: Ticket[] }) {
               <span className="num">{t.stake}</span> a{" "}
               <span className="num">{formatOdds(t.odds)}</span>
             </i>
+            {t.why && <i>{t.why}</i>}
           </span>
           <span className="bet-ticket-end">
             <span className="bet-ticket-tag">{LABEL[t.status]}</span>

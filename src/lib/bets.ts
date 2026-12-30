@@ -2,6 +2,7 @@
 // de cada aposta e saldo saem dos jogos; nada disso fica gravado.
 import type { Bet, BetHandout, Entry, Match } from "@/db/schema";
 import { toChance, type Chance } from "./elo";
+import { liveRefund, type GoalStamp, type Refund } from "./liveBets";
 import { hasScore, matchLoser } from "./tournament";
 
 /** Latinhas com que cada um começa a copinha. */
@@ -169,11 +170,14 @@ function titleStatus(bet: Bet, matches: Match[], entries: Contender[]): BetStatu
   return outOfTitle(chosen.id, games) ? "perdeu" : "aberta";
 }
 
-/** Quem joga só pode apostar na própria vitória. */
+/** Quem joga só pode apostar na própria vitória e, com a bola rolando, em nada. */
 export function allowedPicks(
   match: Pick<Match, "homeEntryId" | "awayEntryId">,
   myEntryId: number | null,
+  live = false,
 ): BetPick[] {
+  if (live && myEntryId != null && [match.homeEntryId, match.awayEntryId].includes(myEntryId))
+    return [];
   if (myEntryId != null && myEntryId === match.homeEntryId) return ["home"];
   if (myEntryId != null && myEntryId === match.awayEntryId) return ["away"];
   return PICKS;
@@ -189,17 +193,26 @@ export interface Wallet {
 export interface Settled {
   bet: Bet;
   status: BetStatus;
+  /** Aposta ao vivo devolvida: o motivo. */
+  refund?: Refund;
 }
 
-/** Situação de cada aposta, pelos jogos e participantes. */
-export function settle(bets: Bet[], matches: Match[], entries: Contender[]): Settled[] {
+/** Situação de cada aposta, pelos jogos, participantes e gols marcados ao vivo. */
+export function settle(
+  bets: Bet[],
+  matches: Match[],
+  entries: Contender[],
+  goals: GoalStamp[],
+): Settled[] {
   const byId = new Map(matches.map((m) => [m.id, m]));
-  return bets.map((bet) => ({
-    bet,
-    status: isTitleBet(bet)
-      ? titleStatus(bet, matches, entries)
-      : betStatus(bet, bet.matchId != null ? byId.get(bet.matchId) : undefined),
-  }));
+  return bets.map((bet) => {
+    if (isTitleBet(bet)) return { bet, status: titleStatus(bet, matches, entries) };
+    const match = bet.matchId != null ? byId.get(bet.matchId) : undefined;
+    const status = betStatus(bet, match);
+    if (!bet.live || !match || status === "devolvida") return { bet, status };
+    const refund = liveRefund(bet, match, goals.filter((g) => g.matchId === match.id));
+    return refund ? { bet, status: "devolvida", refund } : { bet, status };
+  });
 }
 
 /** Saldo de um jogador: `mine` e `handouts` já são só dele, na mesma edição. */

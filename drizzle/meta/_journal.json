@@ -127,6 +127,13 @@
       "when": 1798475117695,
       "tag": "0017_gols_ao_vivo",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798652907905,
+      "tag": "0018_apostas_ao_vivo",
+      "breakpoints": true
     }
   ]
 }

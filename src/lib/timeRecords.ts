@@ -1,7 +1,7 @@
 // Recordes de tempo: saem das partidas marcadas ao vivo (minuto de cada gol e
 // tempo de bola rolando). Só funções puras.
 import type { Edition, Goal, Match, Player } from "@/db/schema";
-import { goalCount, matchDuration, timeline, type GoalMark } from "./live";
+import { goalCount, matchDuration, parseTime, timeline, type GoalMark } from "./live";
 import type { AllData } from "./stats";
 
 export interface GoalRecord {
@@ -39,10 +39,6 @@ export interface TimeRecords {
     ms: number;
   } | null;
 }
-
-/** O banco grava "2026-12-28 23:00:00" (UTC) por conta própria; o app grava em ISO. */
-const parseTime = (value: string) =>
-  Date.parse(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
 
 /**
  * Bola rolando no instante em que o gol foi marcado. Só vale para gol marcado

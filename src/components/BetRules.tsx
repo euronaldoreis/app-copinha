@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { CLOSE_MS, FIRST_CLOSE_MS, HANDOUT_CANS, START_CANS } from "@/lib/bets";
+import { HOLD_MS } from "@/lib/liveBets";
 import { useDialog } from "./betHooks";
 import { CanIcon } from "./icons";
 
@@ -68,6 +69,16 @@ function RulesDialog({ close }: { close: () => void }) {
               {minutes(CLOSE_MS)} minutos depois do placar do jogo anterior. No primeiro jogo,{" "}
               {minutes(FIRST_CLOSE_MS)} minutos depois do sorteio. Começou a partida, fecha
               na hora. Até lá dá para trocar ou desfazer.
+            </li>
+            <li>
+              <b>Ao vivo</b>
+              Com a bola rolando dá para fazer mais uma aposta por jogo. A cotação muda com o placar
+              e o relógio. Fecha por {HOLD_MS / 1000} segundos depois de cada gol e no fim do jogo.
+            </li>
+            <li>
+              <b>Sem espiar o gol</b>
+              A aposta ao vivo só vale se ninguém fizer gol nos {HOLD_MS / 1000} segundos seguintes.
+              Se sair, ou se o jogo acabar, as latinhas voltam. Quem está jogando não aposta ao vivo.
             </li>
             <li>
               <b>Seu próprio jogo</b>

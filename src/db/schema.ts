@@ -258,11 +258,17 @@ export const bets = sqliteTable(
     stake: integer("stake").notNull(),
     /** Cotação da hora da aposta, em centésimos (1,85 = 185). */
     odds: integer("odds").notNull(),
+    /** Feita com a bola rolando (ver src/lib/liveBets.ts). */
+    live: integer("live", { mode: "boolean" }).notNull().default(false),
+    /** Ao vivo: o placar na hora da aposta. */
+    homeGoals: integer("home_goals"),
+    awayGoals: integer("away_goals"),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
     index("bets_edition_idx").on(t.editionId),
-    uniqueIndex("bets_match_player_idx").on(t.matchId, t.playerId),
+    // uma antes do jogo e uma ao vivo
+    uniqueIndex("bets_match_player_live_idx").on(t.matchId, t.playerId, t.live),
   ],
 );
 
