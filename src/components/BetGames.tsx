@@ -42,11 +42,11 @@ export interface BetGame {
   live: { segments: Segment[]; home: number; away: number } | null;
   count: number;
   total: number;
-  /** A aposta deste jogador feita antes do jogo, e a feita ao vivo. */
+  /** A aposta deste jogador feita antes do jogo, e as feitas ao vivo. */
   mine: PlacedBet | null;
-  mineLive: PlacedBet | null;
-  /** Latinhas que voltaram da aposta ao vivo, porque o placar mudou logo depois dela. */
-  returned: number | null;
+  mineLive: PlacedBet[];
+  /** Latinhas que voltaram, porque o placar mudou logo depois da aposta ao vivo. */
+  returned: number;
   /** Em quem este jogador pode apostar. */
   allowed: BetPick[];
   myGame: boolean;
@@ -63,6 +63,9 @@ const holdSeconds = HOLD_MS / 1000;
 
 const nameOf = (g: BetGame, pick: BetPick) =>
   pick === "draw" ? "Empate" : pick === "home" ? g.home.name : g.away.name;
+
+const onPickOf = (g: BetGame, pick: BetPick) =>
+  pick === "draw" ? "no empate" : `em ${nameOf(g, pick)}`;
 
 /** Quantos jogos aparecem antes do "Mostrar todos". */
 const FIRST = 5;
@@ -197,8 +200,6 @@ function GameCard({
 }) {
   const picks: BetPick[] = game.knockout ? ["home", "away"] : ["home", "draw", "away"];
   const { mine, mineLive, market } = game;
-  // Com a bola rolando, a escolha em destaque é a da aposta ao vivo.
-  const chosen = game.live ? mineLive : mine;
   return (
     <article className="bet-game" aria-label={`${game.home.name} contra ${game.away.name}`}>
       <div className="bet-game-top">
@@ -220,7 +221,7 @@ function GameCard({
         <em aria-hidden="true">x</em>
         <Side side={game.away} right />
       </div>
-      {market && !mineLive && (
+      {market && (
         <p className={`bet-live-bar ${market.open ? "is-open" : ""}`}>
           {market.open ? (
             "Apostas ao vivo abertas"
@@ -235,15 +236,19 @@ function GameCard({
         {picks.map((pick) => {
           const allowed = game.allowed.includes(pick);
           const odds = oddsNow(game, pick);
-          const isMine = chosen?.pick === pick;
+          // Ao vivo dá para apostar de novo: o botão só ganha um contorno.
+          const isMine = !game.live && mine?.pick === pick;
+          const again = mineLive.some((b) => b.pick === pick);
           return (
             <button
               // Recria o botão ao mudar de escolhido (repintura no Safari do iPhone).
               key={`${pick}:${isMine}`}
               type="button"
-              className={isMine ? "is-mine" : (canBet && !allowed) || odds == null ? "is-off" : ""}
-              aria-pressed={canBet ? isMine : undefined}
-              disabled={!open || !canBet || !allowed || odds == null || mineLive != null}
+              className={
+                isMine ? "is-mine" : (canBet && !allowed) || odds == null ? "is-off" : again ? "is-again" : ""
+              }
+              aria-pressed={canBet && !game.live ? isMine : undefined}
+              disabled={!open || !canBet || !allowed || odds == null}
               onClick={() => onPick(pick)}
             >
               <span>{nameOf(game, pick)}</span>
@@ -254,13 +259,20 @@ function GameCard({
       </div>
       {mine && (
         <PlacedNote
-          bet={mine}
-          label={game.live ? `Antes, em ${nameOf(game, mine.pick)}:` : "Você pôs"}
+          bets={[mine]}
+          label={game.live ? `Antes, ${onPickOf(game, mine.pick)}:` : "Você pôs"}
         />
       )}
-      {mineLive && <PlacedNote bet={mineLive} label={`Ao vivo, em ${nameOf(game, mineLive.pick)}:`} />}
-      {mineLive && <Hold at={mineLive.at!} now={now} />}
-      {!mineLive && game.returned != null && (
+      {picks.map((pick) => {
+        const placed = mineLive.filter((b) => b.pick === pick);
+        return (
+          placed.length > 0 && (
+            <PlacedNote key={pick} bets={placed} label={`Ao vivo, ${onPickOf(game, pick)}:`} />
+          )
+        );
+      })}
+      <Hold bets={mineLive} now={now} />
+      {game.returned > 0 && (
         <p className="bet-hold" role="status">
           <CanIcon width={12} height={15} />
           Placar mudou: {game.returned === 1 ? "voltou 1 latinha" : `voltaram ${game.returned} latinhas`}
@@ -276,30 +288,46 @@ function GameCard({
   );
 }
 
-/** Uma aposta já feita: quanto foi, a que cotação e quanto volta. */
-function PlacedNote({ bet, label }: { bet: PlacedBet; label: string }) {
+/** Apostas já feitas no mesmo resultado: quanto foi, a que cotação e quanto volta. */
+function PlacedNote({ bets, label }: { bets: PlacedBet[]; label: string }) {
   return (
     <p className="bet-note">
       <span className="min-w-0">
-        <span className="truncate">{label}</span> <b className="num">{bet.stake}</b> a{" "}
-        <b className="num">{formatOdds(bet.odds)}</b>
+        <span className="truncate">{label}</span>{" "}
+        <b className="num">{bets.reduce((sum, b) => sum + b.stake, 0)}</b>{" "}
+        {bets.length === 1 ? (
+          <>
+            a <b className="num">{formatOdds(bets[0].odds)}</b>
+          </>
+        ) : (
+          <span className="whitespace-nowrap">
+            em {bets.length}
+            <span className="max-[359px]:hidden"> apostas</span>
+          </span>
+        )}
       </span>
       <span>
         volta <CanIcon width={11} height={14} />{" "}
-        <b className="num text-accent">{payout(bet.stake, bet.odds)}</b>
+        <b className="num text-accent">{bets.reduce((sum, b) => sum + payout(b.stake, b.odds), 0)}</b>
       </span>
     </p>
   );
 }
 
-/** Aposta ao vivo recém-feita: só vale se não sair gol em seguida. */
-function Hold({ at, now }: { at: string; now: number | null }) {
-  const until = new Date(Date.parse(at) + HOLD_MS).toISOString();
-  if (now == null || Date.parse(until) <= now) return null;
+/** Apostas ao vivo recém-feitas: só valem se não sair gol em seguida. */
+function Hold({ bets, now }: { bets: PlacedBet[]; now: number | null }) {
+  if (now == null) return null;
+  const waiting = bets.map((b) => Date.parse(b.at!) + HOLD_MS).filter((until) => until > now);
+  if (waiting.length === 0) return null;
+  const left = countdown(new Date(Math.max(...waiting)).toISOString(), now);
   return (
     <p className="bet-hold" role="status">
       <ClockIcon width={14} height={14} />
-      Valendo em {countdown(until, now)}, se não sair gol
+      {bets.length === 1
+        ? `Valendo em ${left}, se não sair gol`
+        : waiting.length === 1
+          ? `A última vale em ${left} sem gol`
+          : `As últimas ${waiting.length} valem em ${left} sem gol`}
     </p>
   );
 }
