@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { betHandouts, bets, editions, entries, matches, type Bet } from "@/db/schema";
+import { betHandouts, bets, editions, entries, goals, matches, type Bet, type Match } from "@/db/schema";
 import {
   CLOSE_MS,
   HANDOUT_CANS,
@@ -20,12 +20,18 @@ import {
   walletOf,
   type BetPick,
 } from "./bets";
-import { computeElo } from "./elo";
+import { computeElo, type Chance } from "./elo";
+import { goalCount, isLive, type GoalMark } from "./live";
+import { liveDesk } from "./liveBets";
+import { listGoals } from "./liveServices";
 import { UserError, loadAll } from "./services";
 import type { AllData } from "./stats";
 import { cachedTitleChances, titleChances } from "./titleOdds";
 
 const CLOSED = "As apostas deste jogo já fecharam.";
+const LIVE_CLOSED = "As apostas ao vivo deste jogo estão fechadas.";
+/** A cotação que a pessoa viu ainda vale por este tempo, se o placar não mudou. */
+const GRACE_MS = 12_000;
 const TITLE_CLOSED = "As apostas no campeão já fecharam.";
 
 /** Apostas e latinhas catadas: de uma edição ou, sem ela, de todas. */
@@ -66,7 +72,7 @@ export async function editionHasBets(db: Db, editionId: number): Promise<boolean
 
 /** Saldo de um jogador na edição, com as apostas dele. */
 async function playerWallet(tx: Db, editionId: number, playerId: number) {
-  const [mine, handouts, games, contenders] = await Promise.all([
+  const [mine, handouts, games, contenders, scored] = await Promise.all([
     tx.select().from(bets).where(and(eq(bets.editionId, editionId), eq(bets.playerId, playerId))),
     tx
       .select()
@@ -74,8 +80,9 @@ async function playerWallet(tx: Db, editionId: number, playerId: number) {
       .where(and(eq(betHandouts.editionId, editionId), eq(betHandouts.playerId, playerId))),
     tx.select().from(matches).where(eq(matches.editionId, editionId)),
     tx.select().from(entries).where(eq(entries.editionId, editionId)),
+    listGoals(tx, editionId),
   ]);
-  const settled = settle(mine, games, contenders);
+  const settled = settle(mine, games, contenders, scored);
   return { settled, games, contenders, wallet: walletOf(settled, handouts) };
 }
 
@@ -130,9 +137,14 @@ export interface BetInput {
   stake: unknown;
   /** Cotação que apareceu na tela, em centésimos: se mudou, a pessoa confere antes. */
   odds: unknown;
+  /** Com a bola rolando. */
+  live?: boolean;
 }
 
-/** Aposta no jogo. Uma por jogo: apostar de novo troca a anterior. */
+/**
+ * Aposta no jogo. Antes dele é uma, e apostar de novo troca a anterior; com a
+ * bola rolando dá para fazer mais uma, que não se troca nem se desfaz.
+ */
 export async function placeBet(db: Db, playerId: number, input: BetInput) {
   const data = await loadAll(db);
   const target = data.matches.find((m) => m.id === input.matchId);
@@ -146,7 +158,11 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
 
   const pick = input.pick as BetPick;
   const knockout = target.stage !== "grupo";
-  const odds = oddsOf(computeElo(data).chance(home, away, knockout), knockout);
+  const chance = computeElo(data).chance(home, away, knockout);
+  // A partida começou (ou voltou para a fila) enquanto o bilhete estava aberto.
+  if (!input.live !== !isLive(target)) throw new UserError(CLOSED);
+  if (input.live) return placeLiveBet(db, playerId, data, target, chance, pick, stake, input.odds);
+  const odds = oddsOf(chance, knockout);
   const price = pick === "home" || pick === "draw" || pick === "away" ? odds[pick] : null;
   if (price == null) throw new UserError("Escolha em quem apostar.");
   const mine = data.entries.find((e) => e.editionId === editionId && e.playerId === playerId);
@@ -179,7 +195,73 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
         odds: price,
       },
       wallet.balance,
-      settled.find((s) => s.bet.matchId === match.id),
+      settled.find((s) => s.bet.matchId === match.id && !s.bet.live),
+    );
+  });
+}
+
+/** Aposta com a bola rolando: a cotação sai do placar e do relógio desta hora. */
+async function placeLiveBet(
+  db: Db,
+  playerId: number,
+  data: AllData,
+  target: Match,
+  chance: Chance | null,
+  pick: BetPick,
+  stake: number,
+  shown: unknown,
+) {
+  if (!["home", "draw", "away"].includes(pick)) throw new UserError("Escolha em quem apostar.");
+  const { editionId } = target;
+  const mine = data.entries.find((e) => e.editionId === editionId && e.playerId === playerId);
+  if (!allowedPicks(target, mine?.id ?? null, true).includes(pick))
+    throw new UserError("Quem está jogando não aposta ao vivo.");
+  const desk = liveDesk(data);
+  await db.transaction(async (tx) => {
+    // De novo aqui dentro: pode ter saído um gol, ou o jogo pode ter acabado.
+    const { settled, games, wallet } = await playerWallet(tx, editionId, playerId);
+    const match = games.find((m) => m.id === target.id);
+    if (
+      !match ||
+      match.homeEntryId !== target.homeEntryId ||
+      match.awayEntryId !== target.awayEntryId
+    )
+      throw new UserError(LIVE_CLOSED);
+    const scored = await tx.select().from(goals).where(eq(goals.matchId, match.id));
+    const now = Date.now();
+    const market = desk(match, scored, chance, now);
+    if (!market?.open)
+      throw new UserError(
+        market?.why === "gol" ? "Acabou de sair um gol. Espere as apostas reabrirem." : LIVE_CLOSED,
+      );
+    const before = desk(match, scored, chance, now - GRACE_MS);
+    const odds = Number(shown);
+    const price = before?.odds[pick] === odds ? odds : market.odds[pick];
+    if (price == null)
+      throw new UserError("Esse resultado já está quase certo: não dá mais para apostar nele.");
+    checkOdds(price, shown);
+    const previous = settled.find((s) => s.bet.matchId === match.id && s.bet.live);
+    if (previous?.status === "aberta")
+      throw new UserError("Você já fez a sua aposta ao vivo neste jogo.");
+    const score = goalCount(scored as GoalMark[]);
+    await saveBet(
+      tx,
+      {
+        editionId,
+        playerId,
+        matchId: match.id,
+        homeEntryId: match.homeEntryId!,
+        awayEntryId: match.awayEntryId!,
+        pick,
+        stake,
+        odds: price,
+        live: true,
+        homeGoals: score.home,
+        awayGoals: score.away,
+        createdAt: new Date(now).toISOString(),
+      },
+      wallet.balance,
+      previous,
     );
   });
 }
@@ -263,6 +345,7 @@ export async function cancelBet(db: Db, playerId: number, betId: number) {
       .from(bets)
       .where(and(eq(bets.id, betId), eq(bets.playerId, playerId)));
     if (!bet) throw new UserError("Aposta não encontrada.");
+    if (bet.live) throw new UserError("Aposta ao vivo não dá para desfazer.");
     if (isTitleBet(bet)) {
       const { settled, games } = await playerWallet(tx, bet.editionId, playerId);
       const open = titleOpen(games, await getEditionStatus(tx, bet.editionId), Date.now());

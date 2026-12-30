@@ -76,6 +76,10 @@ export const pausedMs = (segments: Segment[], now: number) => {
 export const minuteAt = (segments: Segment[], now: number) =>
   Math.floor(playedMs(segments, now) / 60_000) + 1;
 
+/** O banco grava "2026-12-28 23:00:00" (UTC) por conta própria; o app grava em ISO. */
+export const parseTime = (value: string) =>
+  Date.parse(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
+
 /** "4:07", "75:30" */
 export function clockText(ms: number): string {
   const s = Math.floor(ms / 1000);

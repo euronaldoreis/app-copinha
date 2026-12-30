@@ -77,15 +77,19 @@ export function useDialog(close: () => void): RefObject<HTMLDivElement | null> {
 export const isStillOpen = (open: boolean, closeAt: string | null, now: number | null) =>
   closeAt == null || now == null ? open : open && Date.parse(closeAt) > now;
 
+/** Quanto falta até a hora marcada: "1:32" ("…" antes de o relógio começar). */
+export function countdown(until: string, now: number | null): string {
+  if (now == null) return "…";
+  const left = Math.max(0, Math.ceil((Date.parse(until) - now) / 1000));
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
 /** "Fecha em 1:32" */
 export function BetClock({ closeAt, now }: { closeAt: string; now: number | null }) {
-  const left = now == null ? null : Math.max(0, Math.ceil((Date.parse(closeAt) - now) / 1000));
   return (
     <span className="is-hot" role="timer">
       <ClockIcon width={13} height={13} />
-      {left == null
-        ? "Fecha já"
-        : `Fecha em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+      {now == null ? "Fecha já" : `Fecha em ${countdown(closeAt, now)}`}
     </span>
   );
 }

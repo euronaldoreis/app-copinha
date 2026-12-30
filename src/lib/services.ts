@@ -1685,8 +1685,10 @@ async function clearGameData(tx: Db, editionId: number) {
 
 /** Jogo que volta a não ter acontecido: sem começo, sem fim e sem gols. */
 const NOT_STARTED = { startedAt: null, endedAt: null, periods: null };
-async function dropGoals(tx: Db, matchId: number) {
+/** Tira os gols e, junto, as apostas feitas com a bola rolando (as latinhas voltam). */
+export async function dropGoals(tx: Db, matchId: number) {
   await tx.delete(goals).where(eq(goals.matchId, matchId));
+  await tx.delete(bets).where(and(eq(bets.matchId, matchId), eq(bets.live, true)));
 }
 
 /** Gols de jogos que deixaram de existir na edição. */

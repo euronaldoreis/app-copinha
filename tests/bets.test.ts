@@ -33,6 +33,7 @@ import {
   titlePrices,
 } from "@/lib/betServices";
 import { computeElo } from "@/lib/elo";
+import { listGoals } from "@/lib/liveServices";
 import {
   clearMatchResult,
   createEdition,
@@ -121,6 +122,7 @@ const statuses = async (id: number, playerId = fan) => {
     bets.filter((b) => b.playerId === playerId),
     data.matches,
     data.entries,
+    await listGoals(db, id),
   ).map((s) => s.status);
 };
 
@@ -416,7 +418,7 @@ describe("campeão", () => {
     expect(await getWallet(db, id, fan)).toEqual({ balance: 60 + payout(40, odds), staked: 0 });
 
     const [{ bets, handouts }, data] = await Promise.all([listBets(db, id), loadAll(db)]);
-    const rows = magnates(settle(bets, data.matches, data.entries), handouts);
+    const rows = magnates(settle(bets, data.matches, data.entries, []), handouts);
     expect(rows[0]).toMatchObject({ playerId: fan, title: true, bestOdds: 0 });
     expect(magnateLine(rows[0], () => null)).toBe("Cravou o campeão");
   });
@@ -438,7 +440,7 @@ describe("magnatas", () => {
     await bet(fan, second.id, "draw", left);
 
     const [{ bets, handouts }, data] = await Promise.all([listBets(db, id), loadAll(db)]);
-    const rows = magnates(settle(bets, data.matches, data.entries), handouts);
+    const rows = magnates(settle(bets, data.matches, data.entries, []), handouts);
     expect(rows.map((r) => [r.playerId, r.place])).toEqual([[fan, 1], [b, 2], [a, 3]]);
     expect(rows[0]).toMatchObject({ total: left, balance: 0, staked: left, wins: 1, settled: 1 });
     const line = (i: number) => magnateLine(rows[i], () => null);
@@ -462,9 +464,9 @@ describe("magnatas", () => {
     } as Match;
     const draw = {
       id: 1, editionId: 1, playerId: 1, matchId: 1, homeEntryId: 1, awayEntryId: 2,
-      pick: "draw", stake: 10, odds: 500, createdAt: "",
+      pick: "draw", stake: 10, odds: 500, live: false, homeGoals: null, awayGoals: null, createdAt: "",
     };
-    expect(magnates(settle([draw], [match], []), [])[0]).toMatchObject({ wins: 1, bestOdds: 0 });
+    expect(magnates(settle([draw], [match], [], []), [])[0]).toMatchObject({ wins: 1, bestOdds: 0 });
   });
 
   it("cada edição recomeça com 100 e o geral soma o lucro, sem latinha catada", async () => {
@@ -475,7 +477,7 @@ describe("magnatas", () => {
       }) as Match;
     const row = (id: number, playerId: number, matchId: number, stake: number, odds: number): Bet => ({
       id, playerId, matchId, stake, odds, editionId: 1, homeEntryId: 1, awayEntryId: 2,
-      pick: "home", createdAt: "",
+      pick: "home", createdAt: "", live: false, homeGoals: null, awayGoals: null,
     });
     const handout = { id: 1, editionId: 1, playerId: 2, amount: 10, createdAt: "" };
     // jogo 1: mandante venceu; jogo 2: perdeu; jogo 3: por jogar
@@ -483,12 +485,12 @@ describe("magnatas", () => {
     const general = careers([
       {
         ended: true,
-        settled: settle([row(1, 1, 1, 40, 200), row(2, 2, 2, 100, 200)], list, []),
+        settled: settle([row(1, 1, 1, 40, 200), row(2, 2, 2, 100, 200)], list, [], []),
         handouts: [handout],
       },
       {
         ended: false,
-        settled: settle([row(3, 1, 2, 10, 200), row(4, 1, 3, 50, 200), row(5, 3, 3, 5, 200)], list, []),
+        settled: settle([row(3, 1, 2, 10, 200), row(4, 1, 3, 50, 200), row(5, 3, 3, 5, 200)], list, [], []),
         handouts: [],
       },
     ]);

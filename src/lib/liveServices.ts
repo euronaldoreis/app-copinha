@@ -1,7 +1,7 @@
 // Partida ao vivo no banco: começar, marcar gol, desfazer, encerrar e corrigir.
 import { desc, eq } from "drizzle-orm";
 import type { Db } from "@/db";
-import { editions, goals, matches, type Match } from "@/db/schema";
+import { editions, goals, matches, type Goal, type Match } from "@/db/schema";
 import { fromLocalInput } from "./duration";
 import {
   EXTRA_FIRST,
@@ -18,18 +18,21 @@ import {
   type GoalSide,
   type Segment,
 } from "./live";
-import { UserError, saveMatchResult, settleStart, syncEdition, type ScoreInput } from "./services";
+import { UserError, dropGoals, saveMatchResult, settleStart, syncEdition, type ScoreInput } from "./services";
 
 const MAX_MINUTE = 300;
 const MAX_GOALS = 99;
 
-/** Gols de uma edição, por jogo. */
-export async function goalsByMatch(db: Db, editionId: number): Promise<Map<number, GoalMark[]>> {
-  const rows = await db
+/** Gols já marcados: de uma edição ou, sem ela, de todas. */
+export const listGoals = (db: Db, editionId?: number) =>
+  db
     .select()
     .from(goals)
-    .where(eq(goals.editionId, editionId))
+    .where(editionId != null ? eq(goals.editionId, editionId) : undefined)
     .orderBy(goals.period, goals.minute, goals.id);
+
+/** Gols por jogo, na ordem em que saíram. */
+export function groupGoals(rows: Goal[]): Map<number, GoalMark[]> {
   const map = new Map<number, GoalMark[]>();
   for (const g of rows) {
     const list = map.get(g.matchId) ?? [];
@@ -39,8 +42,9 @@ export async function goalsByMatch(db: Db, editionId: number): Promise<Map<numbe
   return map;
 }
 
-/** Todos os gols já marcados, para os recordes de tempo. */
-export const listGoals = (db: Db) => db.select().from(goals).orderBy(goals.id);
+/** Gols de uma edição, por jogo. */
+export const goalsByMatch = async (db: Db, editionId: number) =>
+  groupGoals(await listGoals(db, editionId));
 
 async function getMatch(tx: Db, matchId: number): Promise<Match> {
   const [match] = await tx.select().from(matches).where(eq(matches.id, matchId));
@@ -58,7 +62,7 @@ function parseMinute(value: unknown) {
   return minute;
 }
 
-/** Bola rolando. As apostas do jogo fecham junto. */
+/** Bola rolando. As apostas de antes do jogo fecham junto, e abrem as ao vivo. */
 export async function startMatch(db: Db, matchId: number) {
   await db.transaction(async (tx) => {
     const match = await getMatch(tx, matchId);
@@ -140,12 +144,12 @@ export async function resumeMatch(db: Db, matchId: number, same = false) {
   });
 }
 
-/** Começou por engano: o jogo volta para a fila, sem gols. */
+/** Começou por engano: o jogo volta para a fila, sem gols nem apostas ao vivo. */
 export async function cancelStart(db: Db, matchId: number) {
   await db.transaction(async (tx) => {
     const match = await getMatch(tx, matchId);
     if (!isLive(match)) throw new UserError("Essa partida não está em andamento.");
-    await tx.delete(goals).where(eq(goals.matchId, matchId));
+    await dropGoals(tx, matchId);
     await tx
       .update(matches)
       .set({ startedAt: null, endedAt: null, periods: null })

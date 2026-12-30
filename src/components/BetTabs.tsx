@@ -39,10 +39,19 @@ export function BetTabLink({
 }
 
 /** Abas da Lixos Bet. Enquanto a copinha rola, a tela se atualiza sozinha. */
-export function BetTabs({ tabs, live }: { tabs: BetTab[]; live: boolean }) {
+export function BetTabs({
+  tabs,
+  live,
+  playing,
+}: {
+  tabs: BetTab[];
+  live: boolean;
+  /** Partida em andamento: a cotação muda a toda hora. */
+  playing: boolean;
+}) {
   const [active, setActive] = useState(tabs[0].id);
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
-  useLiveRefresh(live);
+  useLiveRefresh(live, playing ? 4000 : undefined);
   return (
     <OpenTab.Provider value={setActive}>
       <div role="tablist" className="bet-tabs" style={{ "--n": tabs.length } as React.CSSProperties}>

@@ -34,7 +34,8 @@ import {
   segmentsOf,
   type GoalMark,
 } from "@/lib/live";
-import { goalsByMatch } from "@/lib/liveServices";
+import { liveDesk } from "@/lib/liveBets";
+import { groupGoals, listGoals } from "@/lib/liveServices";
 import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
 import { computeRivalry, titlesByPlayer } from "@/lib/stats";
@@ -178,7 +179,8 @@ export default async function EditionTvPage(
   const placeholder = (src: string | null) =>
     sourceLabel(src, edition.format, totalRounds);
 
-  const goals = await goalsByMatch(getDb(), edition.id);
+  const scored = await listGoals(getDb(), edition.id);
+  const goals = groupGoals(scored);
   const seq = playOrder(edition.format, matches);
   // O jogo com a bola rolando passa à frente da fila.
   const ready = seq
@@ -261,22 +263,30 @@ export default async function EditionTvPage(
   let betting: Parameters<typeof TvBetBar>[0] | null = null;
   if (now && edition.status === "andamento") {
     const knockoutGame = current.match.stage !== "grupo";
-    const odds = oddsOf(chance, knockoutGame);
+    // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+    const at = Date.now();
+    const market = liveDesk(data)(
+      current.match,
+      scored.filter((g) => g.matchId === current.match.id),
+      chance,
+      at,
+    );
+    const odds = market?.odds ?? oddsOf(chance, knockoutGame);
     const { bets } = await listBets(getDb(), edition.id);
-    const placed = settle(bets, matches, entries).filter(
+    const placed = settle(bets, matches, entries, scored).filter(
       (s) => s.bet.matchId === current.match.id && s.status === "aberta",
     );
     betting = {
       prices: [
         { name: now.home.player.name, odds: odds.home },
-        ...(odds.draw != null ? [{ name: "Empate", odds: odds.draw }] : []),
+        ...(knockoutGame ? [] : [{ name: "Empate", odds: odds.draw }]),
         { name: now.away.player.name, odds: odds.away },
       ],
       count: placed.length,
       total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
-      // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
-      open: betsOpen(current.match, edition.status, Date.now()),
+      open: betsOpen(current.match, edition.status, at),
       closeAt: current.match.betsCloseAt,
+      market,
     };
   }
 

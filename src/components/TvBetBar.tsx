@@ -2,7 +2,8 @@
 
 import { formatOdds } from "@/lib/bets";
 import { plural } from "@/lib/labels";
-import { BetClock, isStillOpen, useNow } from "./betHooks";
+import type { LiveMarket } from "@/lib/liveBets";
+import { BetClock, countdown, isStillOpen, useNow } from "./betHooks";
 import { CanIcon } from "./icons";
 
 /** Lixos Bet na TV: quanto paga cada lado do jogo da vez e se ainda dá tempo. */
@@ -12,16 +13,20 @@ export function TvBetBar({
   total,
   open: serverOpen,
   closeAt,
+  market,
 }: {
-  prices: { name: string; odds: number }[];
+  /** Null: resultado quase certo, sem aposta. */
+  prices: { name: string; odds: number | null }[];
   count: number;
   /** Latinhas apostadas neste jogo. */
   total: number;
   open: boolean;
   closeAt: string | null;
+  /** Com a bola rolando. */
+  market: Pick<LiveMarket, "open" | "why" | "until"> | null;
 }) {
   const now = useNow();
-  const open = isStillOpen(serverOpen, closeAt, now);
+  const open = market?.open ?? isStillOpen(serverOpen, closeAt, now);
   return (
     <section className={`tv-bet ${open ? "" : "is-closed"}`} aria-label="Lixos Bet">
       <div className="tv-bet-brand">
@@ -29,8 +34,12 @@ export function TvBetBar({
           LIXOS<b>BET</b>
         </span>
         <span className="tv-bet-status">
-          {!open ? (
+          {market?.why === "gol" ? (
+            <>Gol! Reabre em {countdown(market.until!, now)}</>
+          ) : !open ? (
             "Apostas fechadas"
+          ) : market ? (
+            <span className="is-hot">Apostas ao vivo</span>
           ) : closeAt ? (
             <BetClock closeAt={closeAt} now={now} />
           ) : (
@@ -42,7 +51,7 @@ export function TvBetBar({
         {prices.map((p) => (
           <li key={p.name}>
             <span>{p.name}</span>
-            <b className="num">{formatOdds(p.odds)}</b>
+            <b className="num">{p.odds == null ? "–" : formatOdds(p.odds)}</b>
           </li>
         ))}
       </ul>

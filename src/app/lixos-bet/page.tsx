@@ -38,11 +38,19 @@ import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { plural } from "@/lib/labels";
 import { goalCount, isLive, segmentsOf } from "@/lib/live";
-import { goalsByMatch } from "@/lib/liveServices";
+import { liveDesk, type Refund } from "@/lib/liveBets";
+import { groupGoals, listGoals } from "@/lib/liveServices";
 import { allEditionViews, type EditionView } from "@/lib/services";
 import { computeRanking } from "@/lib/stats";
 import { tierOf } from "@/lib/tier";
 import { hasScore, playOrder } from "@/lib/tournament";
+
+/** Por que uma aposta ao vivo foi devolvida. */
+const REFUND: Record<Refund, string> = {
+  gol: "Saiu um gol logo depois da aposta",
+  fim: "O jogo acabou logo depois da aposta",
+  placar: "O placar da hora da aposta foi corrigido",
+};
 
 export const metadata: Metadata = {
   title: "Lixos Bet",
@@ -79,10 +87,8 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
     );
 
   const { edition, entries, matches } = view;
-  const [all, goals] = await Promise.all([
-    listBets(getDb()),
-    goalsByMatch(getDb(), edition.id),
-  ]);
+  const [all, scored] = await Promise.all([listBets(getDb()), listGoals(getDb())]);
+  const goals = groupGoals(scored);
   const ofEdition = <T extends { editionId: number }>(list: T[], id: number) =>
     list.filter((x) => x.editionId === id);
   const bets = ofEdition(all.bets, edition.id);
@@ -91,7 +97,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
   // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
   const now = Date.now();
   const entryById = new Map(entries.map((e) => [e.id, e]));
-  const settled = settle(bets, matches, entries);
+  const settled = settle(bets, matches, entries, scored);
   const mine = settled.filter((s) => s.bet.playerId === myId);
   const wallet =
     myId != null ? walletOf(mine, handouts.filter((h) => h.playerId === myId)) : null;
@@ -110,6 +116,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       avatar: e.player.avatar,
     };
   };
+  const desk = liveDesk(data);
   const games: BetGame[] = order
     .filter(({ match: m }) => !hasScore(m) && m.homeEntryId != null && m.awayEntryId != null)
     .sort((a, b) => Number(isLive(b.match)) - Number(isLive(a.match)))
@@ -117,8 +124,20 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       const home = side(m.homeEntryId!);
       const away = side(m.awayEntryId!);
       const knockout = m.stage !== "grupo";
+      const chance = elo.chance(home.playerId, away.playerId, knockout);
       const placed = settled.filter((s) => s.bet.matchId === m.id && s.status === "aberta");
-      const own = placed.find((s) => s.bet.playerId === myId)?.bet;
+      const own = (atLive: boolean) => {
+        const b = placed.find((s) => s.bet.playerId === myId && s.bet.live === atLive)?.bet;
+        return b
+          ? {
+              id: b.id,
+              pick: b.pick as BetPick,
+              stake: b.stake,
+              odds: b.odds,
+              at: atLive ? b.createdAt : null,
+            }
+          : null;
+      };
       return {
         matchId: m.id,
         number,
@@ -126,16 +145,20 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         queue,
         home,
         away,
-        odds: oddsOf(elo.chance(home.playerId, away.playerId, knockout), knockout),
+        knockout,
+        odds: oddsOf(chance, knockout),
+        market: desk(m, scored.filter((g) => g.matchId === m.id), chance, now),
         open: betsOpen(m, edition.status, now),
         closeAt: m.betsCloseAt,
         live: isLive(m) ? { segments: segmentsOf(m), ...goalCount(goals.get(m.id) ?? []) } : null,
         count: placed.length,
         total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
-        mine: own
-          ? { id: own.id, pick: own.pick as BetPick, stake: own.stake, odds: own.odds }
+        mine: own(false),
+        mineLive: own(true),
+        returned: isLive(m)
+          ? (mine.find((s) => s.bet.matchId === m.id && s.bet.live && s.refund)?.bet.stake ?? null)
           : null,
-        allowed: allowedPicks(m, myEntry),
+        allowed: allowedPicks(m, myEntry, isLive(m)),
         myGame: myEntry != null && (m.homeEntryId === myEntry || m.awayEntryId === myEntry),
       };
     });
@@ -176,7 +199,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
 
   const matchById = new Map(matches.map((m) => [m.id, m]));
   const tickets: Ticket[] = mine
-    .map(({ bet, status }) => {
+    .map(({ bet, status, refund }) => {
       if (isTitleBet(bet)) {
         const p = entryById.get(bet.homeEntryId)?.player;
         return {
@@ -198,7 +221,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       const number = m && numbers.get(m.id);
       // placar do lado de quem ele apostou: "2 x 1" é o apostado na frente
       const versus = (h: number | null, a: number | null) =>
-        bet.pick === "away" ? `${a} x ${h}` : `${h} x ${a}`;
+        bet.pick === "away" ? `${a}\u00a0x\u00a0${h}` : `${h}\u00a0x\u00a0${a}`;
       const pens = m?.homePens != null ? ` (${versus(m.homePens, m.awayPens)} nos pênaltis)` : "";
       return {
         id: bet.id,
@@ -208,13 +231,15 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         about: [
           number ? `Jogo ${number}` : "",
           pick ? `contra ${rival?.name ?? "?"}` : `${home?.name ?? "?"} x ${away?.name ?? "?"}`,
+          bet.live && refund !== "placar" ? `ao vivo, no ${versus(bet.homeGoals, bet.awayGoals)}` : "",
         ]
           .filter(Boolean)
           .join(" · "),
         score:
           m && hasScore(m) && status !== "devolvida"
-            ? `${versus(m.homeScore, m.awayScore)}${pens}`
+            ? `${bet.live ? "final " : ""}${versus(m.homeScore, m.awayScore)}${pens}`
             : null,
+        why: refund && REFUND[refund],
         stake: bet.stake,
         odds: bet.odds,
       };
@@ -238,6 +263,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         ofEdition(all.bets, e.id),
         ofEdition(data.matches, e.id),
         ofEdition(data.entries, e.id),
+        scored,
       ),
       handouts: ofEdition(all.handouts, e.id),
     })),
@@ -265,7 +291,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
             }
           />
           <div className="bet-heading">
-            <h2>Próximos jogos</h2>
+            <h2>{games.some((g) => g.live) ? "Jogos" : "Próximos jogos"}</h2>
             <BetRules />
           </div>
           {games.length > 0 ? (
@@ -444,7 +470,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
             : "Esta copinha já acabou. As próximas apostas abrem no sorteio da tabela."}
         </p>
       )}
-      <BetTabs tabs={tabs} live={live} />
+      <BetTabs tabs={tabs} live={live} playing={games.some((g) => g.live)} />
       <BetResult tickets={tickets} storageKey={`lixos-bet:${edition.id}:${myId}`} />
     </>
   );
