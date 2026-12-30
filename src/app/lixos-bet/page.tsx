@@ -21,6 +21,7 @@ import {
   canCollect,
   careers,
   isTitleBet,
+  lastReturned,
   magnateLine,
   magnates,
   oddsOf,
@@ -126,18 +127,16 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       const knockout = m.stage !== "grupo";
       const chance = elo.chance(home.playerId, away.playerId, knockout);
       const placed = settled.filter((s) => s.bet.matchId === m.id && s.status === "aberta");
-      const own = (atLive: boolean) => {
-        const b = placed.find((s) => s.bet.playerId === myId && s.bet.live === atLive)?.bet;
-        return b
-          ? {
-              id: b.id,
-              pick: b.pick as BetPick,
-              stake: b.stake,
-              odds: b.odds,
-              at: atLive ? b.createdAt : null,
-            }
-          : null;
-      };
+      const own = (atLive: boolean) =>
+        placed
+          .filter((s) => s.bet.playerId === myId && s.bet.live === atLive)
+          .map(({ bet: b }) => ({
+            id: b.id,
+            pick: b.pick as BetPick,
+            stake: b.stake,
+            odds: b.odds,
+            at: atLive ? b.createdAt : null,
+          }));
       return {
         matchId: m.id,
         number,
@@ -153,11 +152,9 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         live: isLive(m) ? { segments: segmentsOf(m), ...goalCount(goals.get(m.id) ?? []) } : null,
         count: placed.length,
         total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
-        mine: own(false),
+        mine: own(false)[0] ?? null,
         mineLive: own(true),
-        returned: isLive(m)
-          ? (mine.find((s) => s.bet.matchId === m.id && s.bet.live && s.refund)?.bet.stake ?? null)
-          : null,
+        returned: isLive(m) ? lastReturned(mine.filter((s) => s.bet.matchId === m.id)) : 0,
         allowed: allowedPicks(m, myEntry, isLive(m)),
         myGame: myEntry != null && (m.homeEntryId === myEntry || m.awayEntryId === myEntry),
       };

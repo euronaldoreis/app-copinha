@@ -118,7 +118,7 @@ async function saveBet(
   tx: Db,
   bet: Omit<typeof bets.$inferInsert, "id">,
   balance: number,
-  previous: { bet: Bet; status: string } | undefined,
+  previous?: { bet: Bet; status: string },
 ) {
   const available = balance + (previous?.status === "aberta" ? previous.bet.stake : 0);
   if (bet.stake > available)
@@ -143,7 +143,7 @@ export interface BetInput {
 
 /**
  * Aposta no jogo. Antes dele é uma, e apostar de novo troca a anterior; com a
- * bola rolando dá para fazer mais uma, que não se troca nem se desfaz.
+ * bola rolando dá para fazer quantas quiser, que não se trocam nem se desfazem.
  */
 export async function placeBet(db: Db, playerId: number, input: BetInput) {
   const data = await loadAll(db);
@@ -219,7 +219,7 @@ async function placeLiveBet(
   const desk = liveDesk(data);
   await db.transaction(async (tx) => {
     // De novo aqui dentro: pode ter saído um gol, ou o jogo pode ter acabado.
-    const { settled, games, wallet } = await playerWallet(tx, editionId, playerId);
+    const { games, wallet } = await playerWallet(tx, editionId, playerId);
     const match = games.find((m) => m.id === target.id);
     if (
       !match ||
@@ -240,9 +240,6 @@ async function placeLiveBet(
     if (price == null)
       throw new UserError("Esse resultado já está quase certo: não dá mais para apostar nele.");
     checkOdds(price, shown);
-    const previous = settled.find((s) => s.bet.matchId === match.id && s.bet.live);
-    if (previous?.status === "aberta")
-      throw new UserError("Você já fez a sua aposta ao vivo neste jogo.");
     const score = goalCount(scored as GoalMark[]);
     await saveBet(
       tx,
@@ -261,7 +258,6 @@ async function placeLiveBet(
         createdAt: new Date(now).toISOString(),
       },
       wallet.balance,
-      previous,
     );
   });
 }

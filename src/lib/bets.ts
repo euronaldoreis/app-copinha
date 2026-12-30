@@ -215,6 +215,22 @@ export function settle(
   });
 }
 
+/**
+ * Latinhas ao vivo que voltaram na última mudança de placar. Zero quando não
+ * houve, ou quando a pessoa já apostou de novo depois. `mine` é de um jogo só.
+ */
+export function lastReturned(mine: Settled[]): number {
+  const live = mine.filter((s) => s.bet.live).sort((a, b) => b.bet.id - a.bet.id);
+  const last = live[0];
+  if (!last?.refund) return 0;
+  let total = 0;
+  for (const { bet, refund } of live) {
+    if (!refund || bet.homeGoals !== last.bet.homeGoals || bet.awayGoals !== last.bet.awayGoals) break;
+    total += bet.stake;
+  }
+  return total;
+}
+
 /** Saldo de um jogador: `mine` e `handouts` já são só dele, na mesma edição. */
 export function walletOf(mine: Settled[], handouts: Pick<BetHandout, "amount">[]): Wallet {
   let balance = START_CANS + handouts.reduce((sum, h) => sum + h.amount, 0);

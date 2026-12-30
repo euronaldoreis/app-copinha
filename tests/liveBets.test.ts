@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "@/db";
-import type { Edition, Match } from "@/db/schema";
-import { allowedPicks, settle, type BetPick } from "@/lib/bets";
+import { bets, type Edition, type Match } from "@/db/schema";
+import { allowedPicks, lastReturned, settle, type BetPick } from "@/lib/bets";
 import { cancelBet, getWallet, listBets, placeBet } from "@/lib/betServices";
 import { computeElo } from "@/lib/elo";
 import type { Segment } from "@/lib/live";
@@ -230,8 +230,7 @@ describe("apostar com a bola rolando", () => {
     await bet("home", 10);
     expect(await mine()).toHaveLength(2);
     expect(await balance()).toBe(70);
-    // só uma ao vivo por jogo, sem desfazer
-    await expect(bet("away", 5)).rejects.toThrow(/já fez/);
+    // ao vivo não dá para desfazer
     const live = (await mine()).find((s) => s.bet.live)!.bet;
     expect(live).toMatchObject({ homeGoals: 0, awayGoals: 1, odds });
     await expect(cancelBet(db, fan, live.id)).rejects.toThrow(/desfazer/);
@@ -259,10 +258,53 @@ describe("apostar com a bola rolando", () => {
     wait(21);
     expect(await market()).toMatchObject({ open: true, why: null });
     await bet("away", 5);
-    expect(await status()).toEqual(["aberta"]);
+    expect(await status()).toEqual(["gol", "aberta"]);
     wait(21);
     await addGoal(db, game.id, "home");
-    expect(await status()).toEqual(["aberta"]);
+    expect(await status()).toEqual(["gol", "aberta"]);
+  });
+
+  it("várias no mesmo jogo: cada uma com a sua cotação e a sua espera", async () => {
+    await startMatch(db, game.id);
+    wait(30);
+    await bet("home", 10);
+    const first = (await mine())[0].bet.odds;
+    wait(60);
+    await bet("home", 20);
+    await bet("draw", 30);
+    // o saldo conta tudo o que está em jogo
+    expect(await balance()).toBe(40);
+    await expect(bet("away", 41)).rejects.toThrow(/só tem 40/);
+    wait(5);
+    await addGoal(db, game.id, "home");
+    // só as duas dos últimos 20 segundos voltam
+    expect(await status()).toEqual(["aberta", "gol", "gol"]);
+    expect(lastReturned(await mine())).toBe(50);
+    expect(await balance()).toBe(90);
+    wait(21);
+    await bet("home", 40);
+    expect(lastReturned(await mine())).toBe(0);
+    const last = (await mine()).at(-1)!.bet.odds;
+    expect(last).toBeLessThan(first);
+    wait(60);
+    await endMatch(db, game.id);
+    expect(await status()).toEqual(["ganhou", "gol", "gol", "ganhou"]);
+    expect(await balance()).toBe(50 + Math.round((10 * first) / 100) + Math.round((40 * last) / 100));
+  });
+
+  it("antes do jogo continua sendo uma, e apostar de novo troca", async () => {
+    const { oddsOf } = await import("@/lib/bets");
+    const data = await loadAll(db);
+    const player = (id: number | null) => data.entries.find((e) => e.id === id)!.playerId;
+    const odds = oddsOf(computeElo(data).chance(player(game.homeEntryId), player(game.awayEntryId), false), false);
+    await placeBet(db, fan, { matchId: game.id, pick: "home", stake: 20, odds: odds.home });
+    await placeBet(db, fan, { matchId: game.id, pick: "away", stake: 5, odds: odds.away });
+    expect((await mine()).map((s) => [s.bet.pick, s.bet.stake])).toEqual([["away", 5]]);
+    // o banco também garante
+    const copy = { ...(await mine())[0].bet, id: undefined };
+    await expect(db.insert(bets).values(copy)).rejects.toThrow();
+    await db.insert(bets).values({ ...copy, live: true });
+    await db.insert(bets).values({ ...copy, live: true });
   });
 
   it("gol marcado por engano: a aposta feita naquele placar volta", async () => {

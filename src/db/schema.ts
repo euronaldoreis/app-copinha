@@ -267,8 +267,10 @@ export const bets = sqliteTable(
   },
   (t) => [
     index("bets_edition_idx").on(t.editionId),
-    // uma antes do jogo e uma ao vivo
-    uniqueIndex("bets_match_player_live_idx").on(t.matchId, t.playerId, t.live),
+    // antes do jogo é uma só; ao vivo, quantas quiser
+    uniqueIndex("bets_match_player_before_idx")
+      .on(t.matchId, t.playerId)
+      .where(sql`live = 0`),
   ],
 );
 
