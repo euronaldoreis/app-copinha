@@ -409,7 +409,7 @@ const goalTime = (g: GoalRecord) =>
   g.clock != null
     ? { value: Math.floor(g.clock / 1000), clock: true, unit: "de bola rolando" }
     : { value: g.minute, suffix: "'", unit: g.board ? "no placar" : "de bola rolando" };
-/** No Bomba Patch, o minuto do placar ao lado do tempo de verdade. */
+/** O minuto do placar ao lado do tempo de verdade. */
 const onBoard = (g: GoalRecord) => (g.board && g.clock != null ? `Aos ${minuteText(g)} do placar` : "");
 const goalTimeText = (g: GoalRecord) =>
   g.clock == null

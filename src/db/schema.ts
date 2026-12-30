@@ -224,7 +224,7 @@ export const goals = sqliteTable(
     side: text("side").notNull(),
     /**
      * Minuto de bola rolando, em tempo real, a partir de 1. Escrito à mão, é o
-     * que aparece no app (no Bomba Patch, o do placar: ver src/lib/gameTime.ts).
+     * que aparece no app (o do placar do jogo: ver src/lib/gameTime.ts).
      */
     minute: integer("minute").notNull(),
     /** Minuto corrigido ou informado à mão. */

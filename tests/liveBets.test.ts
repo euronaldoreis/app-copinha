@@ -50,14 +50,14 @@ const seg = (period: number, start: number, end: number | null): Segment => ({
 
 describe("duração combinada", () => {
   const mata = (round: number) => ({ stage: "mata", round }) as Match;
-  it("Bomba Patch: 5 minutos e final de 10; FIFA: semifinal de 7", () => {
+  it("Bomba Patch: 5 minutos a partida, final de 10; FIFA: 5 por tempo, semifinal de 7", () => {
     const group = { stage: "grupo", round: 1 } as Match;
-    for (const game of ["Bomba Patch", "FIFA 23", "EA FC 25", "FC26"])
-      expect([matchMinutes(game, group, 3), matchMinutes(game, mata(1), 3), matchMinutes(game, mata(3), 3)]).toEqual([5, 5, 10]);
-    expect(matchMinutes("Bomba Patch", mata(2), 3)).toBe(5);
-    for (const game of ["FIFA 23", "EA FC 25", "FC26"]) expect(matchMinutes(game, mata(2), 3)).toBe(7);
+    // a partida inteira: grupo, quartas, semifinal e final
+    const whole = (game: string) => [group, mata(1), mata(2), mata(3)].map((m) => matchMinutes(game, m, 3));
+    expect(whole("Bomba Patch")).toEqual([5, 5, 5, 10]);
+    for (const game of ["FIFA 23", "EA FC 25", "FC26"]) expect(whole(game)).toEqual([10, 10, 14, 20]);
     // o 3º lugar não é semifinal nem final
-    expect(matchMinutes("FIFA", { stage: "terceiro", round: 3 } as Match, 3)).toBe(5);
+    expect(matchMinutes("FIFA", { stage: "terceiro", round: 3 } as Match, 3)).toBe(10);
   });
 
   it("o ritmo aprende com as partidas cronometradas, cada jogo no seu", () => {
@@ -76,7 +76,7 @@ describe("duração combinada", () => {
         ...Array.from({ length: 9 }, (_, i) => played(i + 1, 1, 10)),
         played(20, 1, 60), // esqueceram o relógio
         played(21, 1, 12, { homePens: 3 }), // pênaltis
-        played(22, 2, 6),
+        played(22, 2, 12),
       ]),
     );
     expect(pace("Bomba Patch")).toBeCloseTo((1.35 + 9 * 2) / 10);

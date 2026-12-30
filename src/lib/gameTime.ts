@@ -1,5 +1,5 @@
 // Tempo de cada jogo: quanto dura a partida combinada, quanto ela leva de
-// verdade e, no Bomba Patch, o minuto do placar. Só funções puras.
+// verdade e o minuto do placar. Só funções puras.
 import type { Goal, Match } from "@/db/schema";
 import {
   EXTRA_FIRST,
@@ -19,38 +19,46 @@ import { knockoutRounds } from "./tournament";
 
 const MIN = 60_000;
 
-const isFifa = (game: string) => /fifa|\bfc ?\d*\b/i.test(game);
+type Family = "fifa" | "bomba" | "outro";
+
+/** O que muda o tempo de um jogo é a família dele, não a versão. */
+function familyOf(game: string): Family {
+  if (/fifa|\bfc ?\d*\b/i.test(game)) return "fifa";
+  return /bomba|\bpatch\b|\bpes\b|pro evolution|winning eleven/i.test(game) ? "bomba" : "outro";
+}
 
 /**
- * O Bomba Patch é um mod do Pro Evolution Soccer: o placar vai sempre de 0 a 90,
- * acelerado para caber na duração escolhida, que é a da partida inteira. Em 5
- * minutos, cada tempo tem 2min30 e um minuto do placar passa em uns 3 segundos.
+ * Jogos em que o placar vai sempre de 0 a 90, com o relógio acelerado para caber
+ * na duração escolhida: FIFA (EA FC) e Bomba Patch, um mod do Pro Evolution
+ * Soccer. Com 5 minutos escolhidos, um minuto do placar passa em uns 7 segundos
+ * no FIFA e em uns 3 no Bomba Patch (ver matchMinutes).
  */
-export const hasBoard = (game: string) =>
-  /bomba|\bpatch\b|\bpes\b|pro evolution|winning eleven/i.test(game);
+export const hasBoard = (game: string) => familyOf(game) !== "outro";
 
 // ---------------------------------------------------------------------------
 // Duração
 
 /**
- * Minutos de jogo combinados na copinha: 5, com final de 10. No FIFA, as
- * semifinais têm 7.
+ * Minutos da partida inteira, pelo que é combinado na copinha: escolhe-se 5, com
+ * final de 10 e, no FIFA, semifinais de 7. No Bomba Patch o número escolhido é o
+ * da partida; no FIFA, o de cada tempo, e ela dura o dobro.
  */
 export function matchMinutes(
   game: string,
   match: Pick<Match, "stage" | "round">,
   totalRounds: number,
 ): number {
-  if (match.stage !== "mata") return 5;
-  if (match.round === totalRounds) return 10;
-  return match.round === totalRounds - 1 && isFifa(game) ? 7 : 5;
+  const fifa = familyOf(game) === "fifa";
+  const toEnd = match.stage === "mata" ? totalRounds - match.round : null;
+  const chosen = toEnd === 0 ? 10 : toEnd === 1 && fifa ? 7 : 5;
+  return fifa ? chosen * 2 : chosen;
 }
 
 /**
  * Quanto a partida real dura a mais que o combinado (replays, comemorações,
- * acréscimos), sem histórico. No Bomba Patch, uma de 10 minutos leva de 12 a 15.
+ * acréscimos), sem histórico. Uma de 10 minutos no Bomba Patch leva de 12 a 15.
  */
-const USUAL_PACE = { fifa: 1.25, outros: 1.35 };
+const USUAL_PACE: Record<Family, number> = { fifa: 1.25, bomba: 1.35, outro: 1.35 };
 /** Partidas recentes que contam para o ritmo. */
 const PACE_GAMES = 10;
 
@@ -74,7 +82,7 @@ export function paceOf(data: AllData): (game: string) => number {
   const editions = new Map(data.editions.map((e) => [e.id, e]));
   const rounds = roundsOf(data);
   type Timed = { at: string; ratio: number };
-  const seen = { fifa: [] as Timed[], outros: [] as Timed[] };
+  const seen: Record<Family, Timed[]> = { fifa: [], bomba: [], outro: [] };
   for (const m of data.matches) {
     const edition = editions.get(m.editionId);
     // Nos pênaltis o relógio segue rolando: não serve de medida.
@@ -82,14 +90,14 @@ export function paceOf(data: AllData): (game: string) => number {
     const real = inPeriods(m.periods, 1, SECOND_HALF, Date.parse(m.endedAt));
     const ratio = real / (matchMinutes(edition.game, m, rounds.get(m.editionId)!) * MIN);
     if (ratio < 0.5 || ratio > 4) continue; // esqueceram o relógio, ou foi um teste
-    seen[isFifa(edition.game) ? "fifa" : "outros"].push({ at: m.endedAt, ratio });
+    seen[familyOf(edition.game)].push({ at: m.endedAt, ratio });
   }
-  const average = (kind: keyof typeof seen) => {
+  const average = (kind: Family) => {
     const last = seen[kind].sort((a, b) => b.at.localeCompare(a.at)).slice(0, PACE_GAMES);
     return (USUAL_PACE[kind] + last.reduce((sum, g) => sum + g.ratio, 0)) / (last.length + 1);
   };
-  const pace = { fifa: average("fifa"), outros: average("outros") };
-  return (game) => pace[isFifa(game) ? "fifa" : "outros"];
+  const pace = { fifa: average("fifa"), bomba: average("bomba"), outro: average("outro") };
+  return (game) => pace[familyOf(game)];
 }
 
 type TimedMatch = Pick<Match, "editionId" | "stage" | "round">;
@@ -233,8 +241,8 @@ function instantOf(goal: Pick<Goal, "minute" | "createdAt">, segments: Segment[]
 }
 
 /**
- * Minuto de um gol como aparece no app. No Bomba Patch sai do instante em que
- * foi marcado; corrigido ou informado à mão, vale o que foi escrito.
+ * Minuto de um gol como aparece no app. No placar, sai do instante em que foi
+ * marcado; corrigido ou informado à mão, vale o que foi escrito.
  */
 export function goalMinute(
   goal: Pick<Goal, "minute" | "createdAt" | "manual">,

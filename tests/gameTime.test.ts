@@ -28,10 +28,10 @@ const HALF = 150_000;
 const board = (segments: Segment[], over = false): Board => ({ segments, half: HALF, over });
 const text = (b: Board, s: number, now = s) => minuteText(boardMinute(b, at(s), at(now)));
 
-it("só o Bomba Patch (e o PES) tem o minuto do placar", () => {
-  for (const game of ["Bomba Patch", "bomba patch 2026", "PES 2021", "Pro Evolution Soccer 6"])
+it("FIFA e Bomba Patch (que é um PES) têm o minuto do placar", () => {
+  for (const game of ["FIFA 23", "EA FC 25", "Bomba Patch", "bomba patch 2026", "PES 2021", "Pro Evolution Soccer 6"])
     expect(hasBoard(game)).toBe(true);
-  for (const game of ["FIFA 23", "EA FC 25", "Copinha", ""]) expect(hasBoard(game)).toBe(false);
+  for (const game of ["Copinha", "Rocket League", ""]) expect(hasBoard(game)).toBe(false);
 });
 
 describe("minuto do placar", () => {
@@ -107,12 +107,13 @@ it("o tempo de um minuto escrito à mão", () => {
 
 describe("gols no app", () => {
   const players = ["Ana", "Beto"].map((name, i) => ({ id: i + 1, name }) as unknown as Player);
-  const entries = [1, 2].flatMap((editionId) =>
+  const entries = [1, 2, 3].flatMap((editionId) =>
     players.map((p) => ({ id: editionId * 10 + p.id, editionId, playerId: p.id }) as Entry),
   );
   const editions = [
     { id: 1, number: 1, name: "Copinha #1", game: "Bomba Patch" },
-    { id: 2, number: 2, name: "Copinha #2", game: "FIFA 23" },
+    { id: 2, number: 2, name: "Copinha #2", game: "Outro jogo" },
+    { id: 3, number: 3, name: "Copinha #3", game: "FIFA 23" },
   ] as Edition[];
   const match = (editionId: number, extra: Partial<Match> = {}) =>
     ({
@@ -134,10 +135,23 @@ describe("gols no app", () => {
     goal(matchId, "home", 360, 6),
   ];
 
-  it("no Bomba Patch saem no placar; no FIFA, em tempo real", () => {
+  it("saem no placar; em outro jogo, em tempo real", () => {
     const marks = goalMarks([...list(1), ...list(2)], data([match(1), match(2)]), at(9999));
     expect(marks.get(1)!.map(minuteText)).toEqual(["23'", "45'", "68'"]);
     expect(marks.get(2)!.map(minuteText)).toEqual(["2'", "4'", "6'"]);
+  });
+
+  it("no FIFA os minutos são por tempo: a partida leva o dobro da de Bomba Patch", () => {
+    const live = (editionId: number) =>
+      match(editionId, { homeScore: null, awayScore: null, endedAt: null, periods: [seg(1, 0, null)] });
+    const all = data([live(1), live(3)]);
+    const halfOf = halfTimes(all);
+    // 5 por tempo, mais as paradas
+    expect(halfOf(all.matches[1])).toBe(5 * 1.25 * 60_000);
+    expect(halfOf({ editionId: 3, stage: "mata", round: 0 })).toBe(10 * 1.25 * 60_000);
+    // o mesmo gol, aos 2 minutos de verdade
+    const marks = goalMarks([goal(1, "home", 120, 3), goal(3, "home", 120, 3)], all, at(130));
+    expect([marks.get(1)!, marks.get(3)!].map(([g]) => minuteText(g))).toEqual(["27'", "15'"]);
   });
 
   it("minuto escrito à mão fica como foi escrito", () => {
