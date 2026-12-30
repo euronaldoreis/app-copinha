@@ -38,6 +38,7 @@ import { lastEditionWithBets, listBets, titlePrices } from "@/lib/betServices";
 import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { plural } from "@/lib/labels";
+import { halfTimes } from "@/lib/gameTime";
 import { goalCount, isLive, segmentsOf } from "@/lib/live";
 import { liveDesk, type Refund } from "@/lib/liveBets";
 import { groupGoals, listGoals } from "@/lib/liveServices";
@@ -118,6 +119,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
     };
   };
   const desk = liveDesk(data);
+  const halfOf = halfTimes(data);
   const games: BetGame[] = order
     .filter(({ match: m }) => !hasScore(m) && m.homeEntryId != null && m.awayEntryId != null)
     .sort((a, b) => Number(isLive(b.match)) - Number(isLive(a.match)))
@@ -149,7 +151,9 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         market: desk(m, scored.filter((g) => g.matchId === m.id), chance, now),
         open: betsOpen(m, edition.status, now),
         closeAt: m.betsCloseAt,
-        live: isLive(m) ? { segments: segmentsOf(m), ...goalCount(goals.get(m.id) ?? []) } : null,
+        live: isLive(m)
+          ? { segments: segmentsOf(m), half: halfOf(m), ...goalCount(goals.get(m.id) ?? []) }
+          : null,
         count: placed.length,
         total: placed.reduce((sum, s) => sum + s.bet.stake, 0),
         mine: own(false)[0] ?? null,

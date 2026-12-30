@@ -42,6 +42,8 @@ export interface MatchCardProps {
   endedAt: string | null;
   periods: Segment[] | null;
   goals: GoalMark[];
+  /** Minuto do placar do jogo: quanto deve durar um tempo (null: relógio de verdade). */
+  half: number | null;
   /** Edição em andamento: dá para começar a partida. */
   running: boolean;
   /** Chance de cada um (jogo por jogar) e se deu zebra (jogo disputado). */
@@ -140,7 +142,7 @@ export function MatchCard(props: MatchCardProps) {
           Jogo {number} · {props.label}
         </span>
         {live ? (
-          <LiveTag segments={segmentsOf(props)} short />
+          <LiveTag segments={segmentsOf(props)} half={props.half} short />
         ) : props.walkover ? (
           <span className="zebra-tag" title="Vitória por W.O.: o adversário saiu">
             W.O.

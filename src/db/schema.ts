@@ -222,8 +222,13 @@ export const goals = sqliteTable(
       .references(() => matches.id, { onDelete: "cascade" }),
     /** home | away: para quem valeu o gol. */
     side: text("side").notNull(),
-    /** Minuto de bola rolando, em tempo real, a partir de 1. */
+    /**
+     * Minuto de bola rolando, em tempo real, a partir de 1. Escrito à mão, é o
+     * que aparece no app (no Bomba Patch, o do placar: ver src/lib/gameTime.ts).
+     */
     minute: integer("minute").notNull(),
+    /** Minuto corrigido ou informado à mão. */
+    manual: integer("manual", { mode: "boolean" }).notNull().default(false),
     /** Tempo da partida: 1 e 2, ou 3 e 4 na prorrogação. */
     period: integer("period").notNull().default(1),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

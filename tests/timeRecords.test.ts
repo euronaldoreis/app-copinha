@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Edition, Entry, Goal, Match, Player } from "@/db/schema";
 import { timeRecordItems } from "@/lib/recordItems";
 import type { AllData } from "@/lib/stats";
-import { computeTimeRecords, goalClock } from "@/lib/timeRecords";
+import { goalClock } from "@/lib/live";
+import { computeTimeRecords } from "@/lib/timeRecords";
 
 const T0 = Date.parse("2026-12-28T23:00:00Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();

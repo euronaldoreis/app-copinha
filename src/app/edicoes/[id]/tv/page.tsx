@@ -29,13 +29,15 @@ import {
   isLive,
   isPaused,
   liveScores,
+  minuteText,
   minutesText,
   periodShort,
   segmentsOf,
   type GoalMark,
 } from "@/lib/live";
+import { goalMarks, halfTimes } from "@/lib/gameTime";
 import { liveDesk } from "@/lib/liveBets";
-import { groupGoals, listGoals } from "@/lib/liveServices";
+import { listGoals } from "@/lib/liveServices";
 import { introFact, introPhase } from "@/lib/matchIntro";
 import { editionView, type EntryView } from "@/lib/services";
 import { computeRivalry, titlesByPlayer } from "@/lib/stats";
@@ -180,7 +182,8 @@ export default async function EditionTvPage(
     sourceLabel(src, edition.format, totalRounds);
 
   const scored = await listGoals(getDb(), edition.id);
-  const goals = groupGoals(scored);
+  // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+  const goals = goalMarks(scored, data, Date.now());
   const seq = playOrder(edition.format, matches);
   // O jogo com a bola rolando passa à frente da fila.
   const ready = seq
@@ -238,13 +241,14 @@ export default async function EditionTvPage(
   const liveScore = goalCount(liveGoals);
   const segments = playing ? segmentsOf(current.match) : [];
   const paused = isPaused(segments);
+  const half = playing ? halfTimes(data)(current.match) : null;
   const newest = liveGoals.reduce<GoalMark | null>((a, g) => (a && a.id > g.id ? a : g), null);
   const scorer = now && newest ? (newest.side === "home" ? now.home : now.away) : null;
   const goalFlash: TvGoal | null =
     now && newest && scorer
       ? {
           id: newest.id,
-          minute: newest.minute,
+          minute: minuteText(newest),
           scorer: {
             name: scorer.player.name,
             photoUrl: scorer.player.photoUrl,
@@ -489,7 +493,7 @@ export default async function EditionTvPage(
                         <span className="mr-[0.5em]">
                           {paused ? "Intervalo" : periodShort(currentPeriod(segments))}
                         </span>
-                        <LiveClock segments={segments} paused={paused} />
+                        <LiveClock segments={segments} paused={paused} half={half} />
                       </>
                     ) : (
                       "Próximo jogo"

@@ -2652,6 +2652,9 @@ fieldset label:has(input[type="radio"]:checked) {
 .score-input:disabled {
   opacity: 0.45;
 }
+.score-input.is-minute {
+  width: 84px;
+}
 .score-input-sm {
   width: 56px;
   height: 46px;

@@ -141,6 +141,13 @@
       "when": 1798655896305,
       "tag": "0019_varias_apostas_ao_vivo",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798656535753,
+      "tag": "0020_minuto_a_mao",
+      "breakpoints": true
     }
   ]
 }

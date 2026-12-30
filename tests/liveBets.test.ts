@@ -8,13 +8,12 @@ import { bets, type Edition, type Match } from "@/db/schema";
 import { allowedPicks, lastReturned, settle, type BetPick } from "@/lib/bets";
 import { cancelBet, getWallet, listBets, placeBet } from "@/lib/betServices";
 import { computeElo } from "@/lib/elo";
+import { estimates, matchMinutes, paceOf } from "@/lib/gameTime";
 import type { Segment } from "@/lib/live";
 import {
   HOLD_MS,
   liveChance,
   liveDesk,
-  matchMinutes,
-  paceOf,
   timeLeft,
   type LiveState,
 } from "@/lib/liveBets";
@@ -70,7 +69,8 @@ describe("duração combinada", () => {
       }) as unknown as Match;
     const data = (matches: Match[]) =>
       ({ players: [], teams: [], entries: [], matches, editions: [edition(1, "Bomba Patch"), edition(2, "FIFA 23")] }) as AllData;
-    expect(paceOf(data([]))("Bomba Patch")).toBe(1.25);
+    expect(paceOf(data([]))("Bomba Patch")).toBe(1.35);
+    expect(paceOf(data([]))("FIFA 23")).toBe(1.25);
     const pace = paceOf(
       data([
         ...Array.from({ length: 9 }, (_, i) => played(i + 1, 1, 10)),
@@ -79,7 +79,7 @@ describe("duração combinada", () => {
         played(22, 2, 6),
       ]),
     );
-    expect(pace("Bomba Patch")).toBeCloseTo((1.25 + 9 * 2) / 10);
+    expect(pace("Bomba Patch")).toBeCloseTo((1.35 + 9 * 2) / 10);
     expect(pace("FIFA 23")).toBeCloseTo((1.25 + 1.2) / 2);
   });
 });
@@ -330,7 +330,11 @@ describe("apostar com a bola rolando", () => {
 
     game = await next();
     await startMatch(db, game.id);
-    wait(5 * 60 + 20);
+    // no Bomba Patch, aos 80 do placar
+    const at80 = (estimates(await loadAll(db))(game) * 80) / 90 / 1000;
+    wait(at80 - 3);
+    expect(await market()).toMatchObject({ open: true });
+    wait(4);
     expect(await market()).toMatchObject({ open: false, why: "fim" });
     await expect(bet("draw", 10)).rejects.toThrow(/fechadas/);
     // passou do previsto e veio o intervalo: ainda falta um tempo inteiro

@@ -7,6 +7,8 @@ export interface GoalMark {
   id: number;
   side: GoalSide;
   minute: number;
+  /** Acréscimos: 2 em "45+2'". Só no minuto do placar (ver gameTime.ts). */
+  added?: number;
   /** Tempo da partida em que saiu (ver Segment). */
   period: number;
 }
@@ -80,6 +82,25 @@ export const minuteAt = (segments: Segment[], now: number) =>
 export const parseTime = (value: string) =>
   Date.parse(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
 
+/**
+ * Bola rolando no instante em que o gol foi marcado. Só vale para gol marcado
+ * durante a partida e com o minuto original: corrigido ou informado depois, o
+ * segundo exato se perde.
+ */
+export function goalClock(
+  goal: { minute: number; createdAt: string },
+  match: Pick<Clock, "periods" | "endedAt">,
+): number | null {
+  const at = parseTime(goal.createdAt);
+  if (!match.periods?.length || !Number.isFinite(at)) return null;
+  if (match.endedAt && at > Date.parse(match.endedAt)) return null;
+  const ms = match.periods.reduce((sum, s) => {
+    const end = Math.min(s.end ? Date.parse(s.end) : at, at);
+    return sum + Math.max(0, end - Date.parse(s.start));
+  }, 0);
+  return Math.floor(ms / 60_000) + 1 === goal.minute ? ms : null;
+}
+
 /** "4:07", "75:30" */
 export function clockText(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -126,7 +147,13 @@ export function timeline(goals: GoalMark[]): TimelineGoal[] {
   let home = 0;
   let away = 0;
   return [...goals]
-    .sort((a, b) => a.period - b.period || a.minute - b.minute || a.id - b.id)
+    .sort(
+      (a, b) =>
+        a.period - b.period ||
+        a.minute - b.minute ||
+        (a.added ?? 0) - (b.added ?? 0) ||
+        a.id - b.id,
+    )
     .map((g) => {
       if (g.side === "home") home++;
       else away++;
@@ -134,11 +161,15 @@ export function timeline(goals: GoalMark[]): TimelineGoal[] {
     });
 }
 
+/** "12'", "45+2'" */
+export const minuteText = (g: { minute: number; added?: number }) =>
+  `${g.minute}${g.added ? `+${g.added}` : ""}'`;
+
 /** "3', 7' e 12'" */
 export function minutesText(goals: GoalMark[], side: GoalSide): string {
   const list = timeline(goals)
     .filter((g) => g.side === side)
-    .map((g) => `${g.minute}'`);
+    .map(minuteText);
   return list.length > 1 ? `${list.slice(0, -1).join(", ")} e ${list.at(-1)}` : (list[0] ?? "");
 }
 

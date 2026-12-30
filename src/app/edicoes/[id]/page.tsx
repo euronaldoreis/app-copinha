@@ -36,8 +36,9 @@ import { getDb } from "@/db";
 import type { Match } from "@/db/schema";
 import { currentPlayerId, isAdmin } from "@/lib/auth";
 import { editionHasBets, getWallet } from "@/lib/betServices";
+import { goalMarks, halfTimes } from "@/lib/gameTime";
 import { isLive, liveScores, type GoalMark } from "@/lib/live";
-import { goalsByMatch } from "@/lib/liveServices";
+import { listGoals } from "@/lib/liveServices";
 import { tierOf } from "@/lib/tier";
 import { computeRanking } from "@/lib/stats";
 import { getData } from "@/lib/data";
@@ -136,6 +137,7 @@ function MatchList({
   label,
   elo,
   goals,
+  halfOf,
 }: {
   matches: Match[];
   view: EditionView;
@@ -143,6 +145,8 @@ function MatchList({
   totalRounds: number;
   /** Gols marcados ao vivo, pelo id do jogo. */
   goals: Map<number, GoalMark[]>;
+  /** Quanto deve durar um tempo, nos jogos com o minuto do placar. */
+  halfOf: (match: Match) => number | null;
   /** Número de cada jogo na edição, pelo id. */
   numbers: Map<number, number>;
   /** Fase mostrada na faixa de cada cartão. */
@@ -208,6 +212,7 @@ function MatchList({
             endedAt={m.endedAt}
             periods={m.periods}
             goals={goals.get(m.id) ?? []}
+            half={halfOf(m)}
             running={view.edition.status === "andamento"}
             forecast={forecast(m)}
           />
@@ -227,12 +232,14 @@ function Tournament({
   replay,
   elo,
   goals,
+  halfOf,
   myId,
 }: {
   view: EditionView;
   admin: boolean;
   elo: Elo;
   goals: Map<number, GoalMark[]>;
+  halfOf: (match: Match) => number | null;
   /** Sorteio dos grupos, para rever a animação (null = não há). */
   replay: GroupDrawItem[] | null;
   /** Jogador com sessão: vem primeiro no filtro. */
@@ -421,6 +428,7 @@ function Tournament({
                 numbers={numbers}
                 elo={elo}
                 goals={goals}
+                halfOf={halfOf}
                 label={stageLabel(s.label)}
               />
             </ForPlayers>
@@ -496,6 +504,7 @@ function Tournament({
                 numbers={numbers}
                 elo={elo}
                 goals={goals}
+                halfOf={halfOf}
                 label={groupLabel}
               />
             </ForPlayers>
@@ -667,11 +676,13 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
 
   // Lixos Bet: aberta com a edição rolando; depois, só se alguém apostou.
   const betting = !manual && edition.status === "andamento";
-  const [wallet, hadBets, goals] = await Promise.all([
+  const [wallet, hadBets, scored] = await Promise.all([
     betting && myId != null ? getWallet(getDb(), edition.id, myId) : null,
     !manual && edition.status === "encerrada" ? editionHasBets(getDb(), edition.id) : false,
-    goalsByMatch(getDb(), edition.id),
+    listGoals(getDb(), edition.id),
   ]);
+  // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+  const goals = goalMarks(scored, data, Date.now());
 
   const withoutTeam = entries.filter((e) => e.teamId == null).length;
   const configProblem = setup
@@ -754,6 +765,7 @@ export default async function EditionPage(props: PageProps<"/edicoes/[id]">) {
           replay={drawReplay(data, edition.id)}
           elo={computeElo(data)}
           goals={goals}
+          halfOf={halfTimes(data)}
           myId={myId}
         />
       )}

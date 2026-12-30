@@ -2,7 +2,7 @@
 import type { Player } from "@/db/schema";
 import type { RecordItem, RecordPerson } from "@/components/RecordsBoard";
 import { plural } from "./labels";
-import { EXTRA_FIRST, clockText, periodName } from "./live";
+import { EXTRA_FIRST, clockText, minuteText, periodName } from "./live";
 import type { MatchRecord, Records } from "./stats";
 import type { GoalRecord, TimeRecords } from "./timeRecords";
 
@@ -407,10 +407,14 @@ const matchHref = (r: { edition: { id: number }; matchId: number }) =>
 /** "0:38" se foi marcado na hora; "3'" se só se sabe o minuto. */
 const goalTime = (g: GoalRecord) =>
   g.clock != null
-    ? { value: Math.floor(g.clock / 1000), clock: true }
-    : { value: g.minute, suffix: "'" };
+    ? { value: Math.floor(g.clock / 1000), clock: true, unit: "de bola rolando" }
+    : { value: g.minute, suffix: "'", unit: g.board ? "no placar" : "de bola rolando" };
+/** No Bomba Patch, o minuto do placar ao lado do tempo de verdade. */
+const onBoard = (g: GoalRecord) => (g.board && g.clock != null ? `Aos ${minuteText(g)} do placar` : "");
 const goalTimeText = (g: GoalRecord) =>
-  g.clock != null ? `com ${clockText(g.clock)} de jogo` : `no minuto ${g.minute}`;
+  g.clock == null
+    ? `no minuto ${g.minute}`
+    : `com ${clockText(g.clock)} de jogo${g.board ? ` (${minuteText(g)} no placar)` : ""}`;
 
 /** Cartões dos recordes de tempo, das partidas marcadas ao vivo. */
 export function timeRecordItems(r: TimeRecords): RecordItem[] {
@@ -426,9 +430,8 @@ export function timeRecordItems(r: TimeRecords): RecordItem[] {
         type: "single",
         person: person(g.player),
         ...goalTime(g),
-        unit: "de bola rolando",
       },
-      detail: `Contra ${g.rival.name} · ${g.edition.name}`,
+      detail: [onBoard(g), `Contra ${g.rival.name}`, g.edition.name].filter(Boolean).join(" · "),
       share: `${g.player.name} fez o gol mais rápido da Copinha dos Lixos: ${goalTimeText(g)}, contra ${g.rival.name}.`,
       href: matchHref(g),
     });
@@ -444,10 +447,9 @@ export function timeRecordItems(r: TimeRecords): RecordItem[] {
         type: "single",
         person: person(g.player),
         ...goalTime(g),
-        unit: "de bola rolando",
       },
       detail: [
-        g.period >= EXTRA_FIRST ? `No ${periodName(g.period)}` : "",
+        g.period >= EXTRA_FIRST ? `No ${periodName(g.period)}` : onBoard(g),
         `Contra ${g.rival.name}`,
         g.edition.name,
       ]
