@@ -73,7 +73,8 @@ function RulesDialog({ close }: { close: () => void }) {
             <li>
               <b>Ao vivo</b>
               Com a bola rolando dá para apostar quantas vezes quiser no mesmo jogo. Cada aposta fica com
-              a cotação da hora, que muda com o placar e o relógio. Fecha por {HOLD_MS / 1000} segundos depois de cada gol e no fim do jogo.
+              a cotação da hora, que muda com o placar e o relógio. Fecha por {HOLD_MS / 1000}{" "}
+              segundos depois de cada gol e no fim do jogo, aos 80 do placar.
             </li>
             <li>
               <b>Sem espiar o gol</b>

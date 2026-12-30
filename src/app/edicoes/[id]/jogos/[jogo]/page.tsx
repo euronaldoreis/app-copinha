@@ -8,7 +8,8 @@ import { getDb } from "@/db";
 import { isAdmin } from "@/lib/auth";
 import { getData } from "@/lib/data";
 import { sourceLabel } from "@/lib/labels";
-import { goalsByMatch } from "@/lib/liveServices";
+import { goalMarks, halfTimes } from "@/lib/gameTime";
+import { listGoals } from "@/lib/liveServices";
 import { editionView, type EntryView } from "@/lib/services";
 import { knockoutRounds, playOrder } from "@/lib/tournament";
 
@@ -61,7 +62,10 @@ export default async function MatchPage(props: Props) {
     photoUrl: e.player.photoUrl,
     avatar: e.player.avatar,
   });
-  const goals = home && away ? ((await goalsByMatch(getDb(), edition.id)).get(m.id) ?? []) : [];
+  const data = await getData();
+  const scored = home && away ? await listGoals(getDb(), edition.id) : [];
+  // eslint-disable-next-line react-hooks/purity -- página montada a cada visita, no servidor
+  const goals = goalMarks(scored, data, Date.now()).get(m.id) ?? [];
 
   return (
     <>
@@ -91,6 +95,7 @@ export default async function MatchPage(props: Props) {
             home={side(home)}
             away={side(away)}
             goals={goals}
+            half={halfTimes(data)(m)}
             admin={admin}
             running={edition.status === "andamento"}
           />

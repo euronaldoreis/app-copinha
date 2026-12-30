@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { editions, goals, matches, type Goal, type Match } from "@/db/schema";
 import { fromLocalInput } from "./duration";
+import { boardPeriod, hasBoard, lastMinute } from "./gameTime";
 import {
   EXTRA_FIRST,
   EXTRA_SECOND,
@@ -55,11 +56,23 @@ async function getMatch(tx: Db, matchId: number): Promise<Match> {
 const goalsOf = (tx: Db, matchId: number) =>
   tx.select().from(goals).where(eq(goals.matchId, matchId));
 
-function parseMinute(value: unknown) {
+/** Minuto escrito à mão e o tempo em que ele cai: no placar do jogo ou no relógio. */
+async function parseMinute(tx: Db, match: Match, value: unknown, current?: number) {
+  const [edition] = await tx
+    .select({ game: editions.game })
+    .from(editions)
+    .where(eq(editions.id, match.editionId));
+  const segments = segmentsOf(match);
+  const board = hasBoard(edition?.game ?? "");
+  const max = board ? lastMinute(segments, match.stage !== "grupo") : MAX_MINUTE;
   const minute = Number(String(value ?? "").trim() || NaN);
-  if (!Number.isInteger(minute) || minute < 1 || minute > MAX_MINUTE)
-    throw new UserError(`Informe o minuto, de 1 a ${MAX_MINUTE}.`);
-  return minute;
+  if (!Number.isInteger(minute) || minute < 1 || minute > max)
+    throw new UserError(`Informe o minuto, de 1 a ${max}.`);
+  return {
+    minute,
+    period: board ? boardPeriod(segments, minute) : periodAt(segments, minute, current),
+    manual: true,
+  };
 }
 
 /** Bola rolando. As apostas de antes do jogo fecham junto, e abrem as ao vivo. */
@@ -169,24 +182,21 @@ export async function addGoal(db: Db, matchId: number, side: unknown, minute?: u
     const count = goalCount((await goalsOf(tx, matchId)) as GoalMark[]);
     const segments = segmentsOf(match);
     const now = Date.now();
-    let at: number;
-    let period = currentPeriod(segments);
+    let at: { minute: number; period: number; manual?: boolean };
     if (isLive(match)) {
       if (count[side] >= MAX_GOALS) throw new UserError("Gols demais para uma partida só.");
-      at = minuteAt(segments, now);
+      at = { minute: minuteAt(segments, now), period: currentPeriod(segments) };
     } else if (match.homeScore != null && !match.walkover) {
       const score = side === "home" ? match.homeScore : match.awayScore!;
       if (count[side] >= score)
         throw new UserError("Todos os gols do placar já têm minuto. Para mudar o placar, edite-o.");
-      at = parseMinute(minute);
-      period = periodAt(segments, at);
+      at = await parseMinute(tx, match, minute);
     } else throw new UserError("Comece a partida antes de marcar os gols.");
     await tx.insert(goals).values({
       editionId: match.editionId,
       matchId,
       side,
-      minute: at,
-      period,
+      ...at,
       // o instante exato, de onde saem os segundos dos recordes de tempo
       createdAt: new Date(now).toISOString(),
     });
@@ -216,14 +226,10 @@ export async function removeGoal(db: Db, goalId: number) {
 }
 
 export async function setGoalMinute(db: Db, goalId: number, minute: unknown) {
-  const at = parseMinute(minute);
   const [goal] = await db.select().from(goals).where(eq(goals.id, goalId));
   if (!goal) throw new UserError("Gol não encontrado.");
-  const segments = segmentsOf(await getMatch(db, goal.matchId));
-  await db
-    .update(goals)
-    .set({ minute: at, period: periodAt(segments, at, goal.period) })
-    .where(eq(goals.id, goalId));
+  const at = await parseMinute(db, await getMatch(db, goal.matchId), minute, goal.period);
+  await db.update(goals).set(at).where(eq(goals.id, goalId));
 }
 
 /** Apito final: a contagem dos gols vira o placar do jogo. */

@@ -12,6 +12,7 @@ export function ChoiceSteps({
   state,
   tv = false,
   shownDraws,
+  oneTeam = false,
   withGroups = false,
   groupsDone = false,
 }: {
@@ -19,6 +20,8 @@ export function ChoiceSteps({
   tv?: boolean;
   /** Na TV: sorteios já revelados (os outros ainda estão na animação). */
   shownDraws?: number;
+  /** O sorteio tira um time só, para todos. */
+  oneTeam?: boolean;
   /** Edição com grupos: há a quarta fase, o sorteio dos grupos. */
   withGroups?: boolean;
   /** Os grupos já foram sorteados (e, na TV, mostrados). */
@@ -40,9 +43,13 @@ export function ChoiceSteps({
       : state.phase === "banimento"
         ? `${done} de ${total} banimentos`
         : !teamsDone
-          ? `${done} de ${total} times sorteados`
+          ? oneTeam
+            ? "Falta sortear o time de todos"
+            : `${done} de ${total} times sorteados`
           : !withGroups
-            ? "Todos os times sorteados"
+            ? oneTeam
+              ? "Time de todos sorteado"
+              : "Todos os times sorteados"
             : groupsDone
               ? "Grupos sorteados"
               : "Sorteio dos grupos";

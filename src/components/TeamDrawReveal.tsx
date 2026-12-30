@@ -67,29 +67,51 @@ function TeamSticker({ team }: { team: string }) {
   );
 }
 
+/** Retratos que cabem no pacote da turma. */
+const CROWD = 9;
+
+/** A turma num retrato só: um time sorteado para todos. */
+function Crowd({ players }: { players: ChoicePlayer[] }) {
+  const shown = players.length > CROWD ? players.slice(0, CROWD - 1) : players;
+  const cols = Math.min(3, Math.ceil(Math.sqrt(players.length)));
+  return (
+    <span className="pack-crowd" style={{ "--cols": cols } as CSSProperties}>
+      {shown.map((p) => (
+        <Avatar key={p.id} name={p.name} photoUrl={p.photoUrl} avatar={p.avatar} size={80} tier={false} />
+      ))}
+      {players.length > shown.length && (
+        <b className="num">+{players.length - shown.length}</b>
+      )}
+    </span>
+  );
+}
+
 /**
  * Revelação de um sorteio: o pacote de figurinhas do jogador cai, treme e
  * rasga; passam os times que ainda estavam na urna, cada vez mais devagar, e a
  * última figurinha vira com o time sorteado. Com `countdown`, antes de tudo vem
- * a contagem 3, 2, 1 (só no primeiro sorteio de uma leva). Chama `onDone` no
- * fim.
+ * a contagem 3, 2, 1 (só no primeiro sorteio de uma leva). Com `everyone` no
+ * lugar de `player`, o time é de todos. Chama `onDone` no fim.
  */
 export function TeamDrawReveal({
   player,
+  everyone,
   team,
   candidates,
-  number,
-  total,
+  number = 1,
+  total = 1,
   countLabel,
   countdown = false,
   onDone,
 }: {
-  player: ChoicePlayer;
+  player?: ChoicePlayer;
+  /** Um time para todos: a turma inteira. */
+  everyone?: ChoicePlayer[];
   team: string;
   /** Times que ainda estavam na urna (inclui o sorteado). */
   candidates: string[];
-  number: number;
-  total: number;
+  number?: number;
+  total?: number;
   /** Texto no lugar de "Sorteio N de M" (ex.: um sorteio avulso). */
   countLabel?: string;
   /** Contagem regressiva antes de mostrar o jogador. */
@@ -99,9 +121,12 @@ export function TeamDrawReveal({
   const [stage, setStage] = useState<Stage>(countdown ? "countdown" : "pack");
   const [count, setCount] = useState(COUNT_FROM);
   // Fixo desde a montagem: a TV se atualiza no meio da animação.
-  const [passing] = useState(() => passingTeams(team, candidates, player.name));
+  const name = player?.name ?? "Todo mundo";
+  const [passing] = useState(() => passingTeams(team, candidates, name));
   const times = passingTimes(passing.length);
-  const tier = usePlayerTier(player.name);
+  const own = usePlayerTier(name);
+  // O time de todos sai uma vez só: figurinha brilhante.
+  const tier = everyone ? "campeao" : own;
   const shiny = SHINY.has(tier);
 
   useEffect(() => {
@@ -164,8 +189,10 @@ export function TeamDrawReveal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const face = (
+  const face = player ? (
     <Avatar name={player.name} photoUrl={player.photoUrl} avatar={player.avatar} size={160} tier={false} />
+  ) : (
+    <Crowd players={everyone ?? []} />
   );
 
   return (
@@ -183,10 +210,10 @@ export function TeamDrawReveal({
       aria-live="assertive"
       aria-label={
         stage === "reveal"
-          ? `${player.name} vai jogar de ${team}`
+          ? `${name} vai jogar de ${team}`
           : stage === "countdown"
             ? `O sorteio começa em ${count}`
-            : `Sorteando o time de ${player.name}`
+            : `Sorteando o time de ${everyone ? "todos" : name}`
       }
     >
       <div className="draw-reveal-rays" aria-hidden="true" />
@@ -216,7 +243,7 @@ export function TeamDrawReveal({
                   <div className={`sticker sticker-front lb-ring-${tier}`}>
                     <div className="sticker-art">{face}</div>
                     <div className="sticker-foot">
-                      <span className="sticker-name">{player.name}</span>
+                      <span className="sticker-name">{everyone ? "Todos" : name}</span>
                       <span className="sticker-team">{team}</span>
                     </div>
                     {shiny && <span className="sticker-foil" />}
@@ -254,7 +281,7 @@ export function TeamDrawReveal({
               <img src="/brasao.png" alt="" className="pack-emblem" />
               <span className="pack-title">Figurinha da Copinha</span>
               <span className="pack-face">{face}</span>
-              <span className="pack-owner">{player.name}</span>
+              <span className="pack-owner">{name}</span>
               <span className="pack-shine" />
             </div>
             <div className="pack-strip" />
@@ -266,7 +293,7 @@ export function TeamDrawReveal({
           </div>
 
           <p className="draw-reveal-says">
-            {player.name} vai jogar de{stage === "reveal" ? "" : "..."}
+            {name} vai jogar de{stage === "reveal" ? "" : "..."}
           </p>
           <p className="draw-reveal-team">
             {stage === "reveal" && (

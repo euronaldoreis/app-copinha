@@ -1,0 +1,1 @@
+ALTER TABLE `editions` ADD `one_team` integer DEFAULT false NOT NULL;

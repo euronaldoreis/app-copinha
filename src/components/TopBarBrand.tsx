@@ -97,7 +97,7 @@ export function TopBarBrand() {
         <Emblem />
         {/* Nas telas de dentro o voltar ocupa o lugar do nome. */}
         {!inner && (
-          <span className="text-title !text-[19px] leading-none text-ink">
+          <span className="text-title whitespace-nowrap !text-[19px] leading-none text-ink max-[359px]:!text-[15px]">
             Copinha
           </span>
         )}

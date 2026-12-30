@@ -8,6 +8,7 @@ import {
   PICKS_PER_PLAYER,
   choiceState,
   foldTeam,
+  revealsOf,
   type ChoiceRow,
 } from "@/lib/teamChoice";
 import { Arcade } from "./Arcade";
@@ -69,6 +70,7 @@ export function TeamChoiceTv({
   editionName,
   players,
   choices,
+  oneTeam,
   withGroups,
   groups,
   remote,
@@ -77,6 +79,8 @@ export function TeamChoiceTv({
   editionName: string;
   players: ChoicePlayer[];
   choices: ChoiceRow[];
+  /** O sorteio tira um time só, para todos. */
+  oneTeam: boolean;
   /** Edição com grupos: depois dos times, vem o sorteio dos grupos. */
   withGroups: boolean;
   /** Grupos sorteados, na ordem do sorteio (null enquanto não saíram). */
@@ -121,10 +125,7 @@ export function TeamChoiceTv({
   const nameOf = (id: number) => playerById.get(id)?.name ?? "";
 
   // Sorteios (e trocas de time que não tem no jogo) na ordem em que saíram.
-  const reveals = useMemo(
-    () => [...state.draws, ...state.redraws].sort((a, b) => a.id - b.id),
-    [state.draws, state.redraws],
-  );
+  const reveals = useMemo(() => revealsOf(state, oneTeam), [state, oneTeam]);
   // Sorteios já revelados. Os que já existiam ao abrir a TV não são repetidos.
   const [shown, setShown] = useState(reveals.length);
   // pausa curta entre uma revelação e a próxima, para ver o quadro atualizar
@@ -152,7 +153,7 @@ export function TeamChoiceTv({
   // Sorteio refeito com a tabela já gerada: vêm os mesmos times com registros
   // novos, então a TV revela tudo outra vez. Os grupos não mudaram e voltam
   // direto para o quadro, sem repetir o sorteio deles.
-  const firstId = reveals[0]?.id ?? null;
+  const firstId = reveals[0]?.[0].id ?? null;
   const [runId, setRunId] = useState(firstId);
   const [keepGroups, setKeepGroups] = useState(false);
   if (firstId !== runId) {
@@ -173,7 +174,7 @@ export function TeamChoiceTv({
     if (reveals.length < shown) setShown(reveals.length);
   }, [reveals.length, shown]);
 
-  const shownDraws = reveals.slice(0, shown);
+  const shownDraws = reveals.slice(0, shown).flat();
   // Quantos do primeiro sorteio já apareceram (as trocas vêm depois).
   const shownFirst = shownDraws.filter((d) => d.kind === "sorteio").length;
   const drawPhase = state.phase === "sorteio" || state.phase === "concluida";
@@ -181,8 +182,9 @@ export function TeamChoiceTv({
   // Depois de uma troca, o sorteio refeito leva o banido que entrou no lugar:
   // com tudo sorteado, a urna é o que saiu e ainda não apareceu (em ordem
   // alfabética, para não entregar a ordem).
+  // Um time para todos: a urna é tudo o que sobrou dos banimentos.
   const inUrn = (
-    state.phase === "concluida"
+    state.phase === "concluida" && !oneTeam
       ? state.draws.map((d) => d.team).sort((a, b) => a.localeCompare(b, "pt-BR"))
       : state.remaining
   ).filter((t) => !shownTeams.has(foldTeam(t)));
@@ -304,6 +306,7 @@ export function TeamChoiceTv({
           state={state}
           tv
           shownDraws={drawPhase ? shownFirst : undefined}
+          oneTeam={oneTeam}
           withGroups={withGroups}
           groupsDone={groupsShown}
         />
@@ -316,9 +319,17 @@ export function TeamChoiceTv({
             </p>
           ) : allShown ? (
             <p className="choice-tv-event">
-              {withGroups && hasGroups && !keepGroups
-                ? "Todos os times sorteados! Agora, os grupos…"
-                : "Todos os times sorteados!"}
+              {oneTeam && last && <TeamShield team={last.team} size={44} />}
+              <span>
+                {oneTeam && last ? (
+                  <>
+                    Todo mundo vai jogar de <b>{last.team}</b>!
+                  </>
+                ) : (
+                  "Todos os times sorteados!"
+                )}
+                {withGroups && hasGroups && !keepGroups && " Agora, os grupos…"}
+              </span>
             </p>
           ) : last ? (
             <p
@@ -327,7 +338,7 @@ export function TeamChoiceTv({
             >
               <TeamShield team={last.team} size={44} />
               <span>
-                <b>{nameOf(last.playerId)}</b>{" "}
+                <b>{oneTeam && drawPhase ? "Todo mundo" : nameOf(last.playerId)}</b>{" "}
                 {last.kind === "veto"
                   ? "baniu"
                   : last.kind === "sorteio"
@@ -340,7 +351,9 @@ export function TeamChoiceTv({
             </p>
           ) : drawPhase ? (
             <p className="choice-tv-event is-idle">
-              Os times vão ser sorteados um por um.
+              {oneTeam
+                ? "Vai sair um time só, e todo mundo joga com ele."
+                : "Os times vão ser sorteados um por um."}
             </p>
           ) : null}
         </div>
@@ -349,7 +362,7 @@ export function TeamChoiceTv({
           <GroupsBoard groups={groups} players={players} />
         ) : drawPhase ? (
           <>
-            {inUrn.length > 0 && (
+            {inUrn.length > 0 && !(oneTeam && allShown) && (
               <div className="choice-tv-urn">
                 <span className="choice-tv-urn-label">Na urna</span>
                 {inUrn.map((t) => (
@@ -367,7 +380,7 @@ export function TeamChoiceTv({
               {players.map((p) => {
                 // O time de agora: a última troca dele, se houver.
                 const draw = shownDraws.findLast((d) => d.playerId === p.id);
-                const fresh = last?.playerId === p.id && !allShown;
+                const fresh = last?.playerId === p.id && !allShown && !oneTeam;
                 return (
                   <article
                     key={p.id}
@@ -472,18 +485,29 @@ export function TeamChoiceTv({
           </div>
         )}
 
-        {drawing && playerById.has(drawing.playerId) && (
+        {drawing && oneTeam && (
           <TeamDrawReveal
-            key={drawing.id}
-            player={playerById.get(drawing.playerId)!}
-            team={drawing.team}
+            key={drawing[0].id}
+            everyone={players}
+            team={drawing[0].team}
+            candidates={inUrn}
+            countLabel={drawing[0].kind === "resorteio" ? "Novo sorteio" : "Um time para todos"}
+            countdown
+            onDone={revealed}
+          />
+        )}
+        {drawing && !oneTeam && playerById.has(drawing[0].playerId) && (
+          <TeamDrawReveal
+            key={drawing[0].id}
+            player={playerById.get(drawing[0].playerId)!}
+            team={drawing[0].team}
             // Na troca, a roleta gira pelos times banidos.
             candidates={
-              drawing.kind === "resorteio" ? state.bans.map((b) => b.team) : inUrn
+              drawing[0].kind === "resorteio" ? state.bans.map((b) => b.team) : inUrn
             }
             number={shownFirst + 1}
             total={players.length}
-            countLabel={drawing.kind === "resorteio" ? "Novo sorteio" : undefined}
+            countLabel={drawing[0].kind === "resorteio" ? "Novo sorteio" : undefined}
             countdown={!inRun}
             onDone={revealed}
           />

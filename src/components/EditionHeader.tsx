@@ -84,18 +84,21 @@ export function EditionHeader({
   edition,
   played,
   total,
+  sharedTeam,
   actions,
 }: {
   edition: HeaderEdition;
   /** Jogos com placar e jogos da tabela. */
   played: number;
   total: number;
+  /** O time de todos, quando a turma inteira joga com o mesmo. */
+  sharedTeam?: string | null;
   /** Botões do canto direito (TV, configurações). */
   actions?: ReactNode;
 }) {
   const manual = edition.format === "manual";
   const formatName = FORMAT_LABELS[edition.format as Format];
-  const about = [formatDate(edition.playedOn), edition.game, manual ? "" : formatName].filter(Boolean);
+  const about = [formatDate(edition.playedOn), edition.game, manual ? "" : formatName, sharedTeam ? `Todos de ${sharedTeam}` : ""].filter(Boolean);
 
   return (
     <header className="ed-head pitch -mx-4 mb-6">

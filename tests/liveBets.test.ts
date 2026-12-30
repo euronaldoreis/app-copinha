@@ -8,13 +8,12 @@ import { bets, type Edition, type Match } from "@/db/schema";
 import { allowedPicks, lastReturned, settle, type BetPick } from "@/lib/bets";
 import { cancelBet, getWallet, listBets, placeBet } from "@/lib/betServices";
 import { computeElo } from "@/lib/elo";
+import { estimates, matchMinutes, paceOf } from "@/lib/gameTime";
 import type { Segment } from "@/lib/live";
 import {
   HOLD_MS,
   liveChance,
   liveDesk,
-  matchMinutes,
-  paceOf,
   timeLeft,
   type LiveState,
 } from "@/lib/liveBets";
@@ -51,14 +50,14 @@ const seg = (period: number, start: number, end: number | null): Segment => ({
 
 describe("duração combinada", () => {
   const mata = (round: number) => ({ stage: "mata", round }) as Match;
-  it("Bomba Patch: 5 minutos e final de 10; FIFA: semifinal de 7", () => {
+  it("Bomba Patch: 5 minutos a partida, final de 10; FIFA: 5 por tempo, semifinal de 7", () => {
     const group = { stage: "grupo", round: 1 } as Match;
-    for (const game of ["Bomba Patch", "FIFA 23", "EA FC 25", "FC26"])
-      expect([matchMinutes(game, group, 3), matchMinutes(game, mata(1), 3), matchMinutes(game, mata(3), 3)]).toEqual([5, 5, 10]);
-    expect(matchMinutes("Bomba Patch", mata(2), 3)).toBe(5);
-    for (const game of ["FIFA 23", "EA FC 25", "FC26"]) expect(matchMinutes(game, mata(2), 3)).toBe(7);
+    // a partida inteira: grupo, quartas, semifinal e final
+    const whole = (game: string) => [group, mata(1), mata(2), mata(3)].map((m) => matchMinutes(game, m, 3));
+    expect(whole("Bomba Patch")).toEqual([5, 5, 5, 10]);
+    for (const game of ["FIFA 23", "EA FC 25", "FC26"]) expect(whole(game)).toEqual([10, 10, 14, 20]);
     // o 3º lugar não é semifinal nem final
-    expect(matchMinutes("FIFA", { stage: "terceiro", round: 3 } as Match, 3)).toBe(5);
+    expect(matchMinutes("FIFA", { stage: "terceiro", round: 3 } as Match, 3)).toBe(10);
   });
 
   it("o ritmo aprende com as partidas cronometradas, cada jogo no seu", () => {
@@ -70,16 +69,17 @@ describe("duração combinada", () => {
       }) as unknown as Match;
     const data = (matches: Match[]) =>
       ({ players: [], teams: [], entries: [], matches, editions: [edition(1, "Bomba Patch"), edition(2, "FIFA 23")] }) as AllData;
-    expect(paceOf(data([]))("Bomba Patch")).toBe(1.25);
+    expect(paceOf(data([]))("Bomba Patch")).toBe(1.35);
+    expect(paceOf(data([]))("FIFA 23")).toBe(1.25);
     const pace = paceOf(
       data([
         ...Array.from({ length: 9 }, (_, i) => played(i + 1, 1, 10)),
         played(20, 1, 60), // esqueceram o relógio
         played(21, 1, 12, { homePens: 3 }), // pênaltis
-        played(22, 2, 6),
+        played(22, 2, 12),
       ]),
     );
-    expect(pace("Bomba Patch")).toBeCloseTo((1.25 + 9 * 2) / 10);
+    expect(pace("Bomba Patch")).toBeCloseTo((1.35 + 9 * 2) / 10);
     expect(pace("FIFA 23")).toBeCloseTo((1.25 + 1.2) / 2);
   });
 });
@@ -330,7 +330,11 @@ describe("apostar com a bola rolando", () => {
 
     game = await next();
     await startMatch(db, game.id);
-    wait(5 * 60 + 20);
+    // no Bomba Patch, aos 80 do placar
+    const at80 = (estimates(await loadAll(db))(game) * 80) / 90 / 1000;
+    wait(at80 - 3);
+    expect(await market()).toMatchObject({ open: true });
+    wait(4);
     expect(await market()).toMatchObject({ open: false, why: "fim" });
     await expect(bet("draw", 10)).rejects.toThrow(/fechadas/);
     // passou do previsto e veio o intervalo: ainda falta um tempo inteiro

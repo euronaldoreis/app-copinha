@@ -224,6 +224,19 @@ export const StarIcon = icon(
   <path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8Z" />,
 );
 
+/** Chave de boca: correção de defeito. */
+export const WrenchIcon = icon(
+  <path d="M20.5 7.2a5 5 0 0 1-6.6 6l-6.6 6.7a2.2 2.2 0 0 1-3.1-3.1l6.6-6.7a5 5 0 0 1 6-6.6l-2.9 3 .5 2.7 2.7.5Z" />,
+);
+
+/** Pincel: ajuste visual. */
+export const BrushIcon = icon(
+  <>
+    <path d="M20.5 3.5c-4 1-8.2 4.6-10.4 8.3l2.1 2.1c3.7-2.2 7.3-6.4 8.3-10.4Z" />
+    <path d="M8.9 13.3c-2.3-.3-4 1.2-4.2 3.3-.1 1.4-.7 2.3-1.7 2.9 3.4 1.5 7.7.7 8.1-3.2" />
+  </>,
+);
+
 /** Degraus do pódio. */
 export const PodiumIcon = icon(
   <>

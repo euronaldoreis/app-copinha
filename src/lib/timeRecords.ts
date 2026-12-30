@@ -1,7 +1,8 @@
 // Recordes de tempo: saem das partidas marcadas ao vivo (minuto de cada gol e
 // tempo de bola rolando). Só funções puras.
-import type { Edition, Goal, Match, Player } from "@/db/schema";
-import { goalCount, matchDuration, parseTime, timeline, type GoalMark } from "./live";
+import type { Edition, Goal, Player } from "@/db/schema";
+import { goalMarks, halfTimes } from "./gameTime";
+import { goalClock, goalCount, matchDuration, timeline, type GoalMark } from "./live";
 import type { AllData } from "./stats";
 
 export interface GoalRecord {
@@ -10,7 +11,10 @@ export interface GoalRecord {
   edition: Edition;
   matchId: number;
   minute: number;
+  added?: number;
   period: number;
+  /** O minuto é o do placar do jogo, de 0 a 90. */
+  board: boolean;
   /** Bola rolando até o gol, em ms. Null: só se sabe o minuto, informado à mão. */
   clock: number | null;
 }
@@ -41,25 +45,6 @@ export interface TimeRecords {
 }
 
 /**
- * Bola rolando no instante em que o gol foi marcado. Só vale para gol marcado
- * durante a partida e com o minuto original: corrigido ou informado depois, o
- * segundo exato se perde.
- */
-export function goalClock(
-  goal: Pick<Goal, "minute" | "createdAt">,
-  match: Pick<Match, "periods" | "endedAt">,
-): number | null {
-  const at = parseTime(goal.createdAt);
-  if (!match.periods?.length || !Number.isFinite(at)) return null;
-  if (match.endedAt && at > Date.parse(match.endedAt)) return null;
-  const ms = match.periods.reduce((sum, s) => {
-    const end = Math.min(s.end ? Date.parse(s.end) : at, at);
-    return sum + Math.max(0, end - Date.parse(s.start));
-  }, 0);
-  return Math.floor(ms / 60_000) + 1 === goal.minute ? ms : null;
-}
-
-/**
  * Recordes de tempo de todas as partidas encerradas. Empate mantém o mais
  * antigo: recorde só cai se for batido.
  */
@@ -77,8 +62,14 @@ export function computeTimeRecords(data: AllData, goals: Goal[]): TimeRecords {
     longestMatch: null,
   };
   // Sem o segundo exato, conta a favor do recorde que já existe.
-  const soonest = (g: Pick<GoalRecord, "clock" | "minute">) => g.clock ?? g.minute * 60_000 - 1;
-  const latest = (g: Pick<GoalRecord, "clock" | "minute">) => g.clock ?? (g.minute - 1) * 60_000;
+  type Timed = GoalRecord & { minuteMs: number };
+  const soonest = (g: Timed) => g.clock ?? g.minute * g.minuteMs - 1;
+  const latest = (g: Timed) => g.clock ?? (g.minute - 1) * g.minuteMs;
+  let first: Timed | null = null;
+  let last: Timed | null = null;
+  // encerradas: a hora de agora não entra na conta
+  const marks = goalMarks(goals, data, 0);
+  const halfOf = halfTimes(data);
   let timed = 0;
   let scored = 0;
 
@@ -93,23 +84,28 @@ export function computeTimeRecords(data: AllData, goals: Goal[]): TimeRecords {
     if (!home || !away || !edition) continue;
     const list = byMatch.get(m.id) ?? [];
 
-    for (const g of list) {
+    const half = halfOf(m);
+    const shown = marks.get(m.id) ?? [];
+    for (const [i, g] of list.entries()) {
       const [player, rival] = g.side === "home" ? [home, away] : [away, home];
-      const { minute, period } = g;
-      const goal = {
+      const { minute, added, period } = shown[i];
+      const goal: Timed = {
         player,
         rival,
         edition,
         matchId: m.id,
         minute,
+        added,
         period,
-        clock: goalClock(g, m),
+        board: half != null,
+        // no placar, o minuto escrito à mão não se compara com o do relógio
+        clock: half != null && g.manual ? null : goalClock(g, m),
+        // quanto dura, de verdade, um minuto dos que aparecem no app
+        minuteMs: half != null ? half / 45 : 60_000,
       };
       scored++;
-      if (!records.fastestGoal || soonest(goal) < soonest(records.fastestGoal))
-        records.fastestGoal = goal;
-      if (!records.latestGoal || latest(goal) > latest(records.latestGoal))
-        records.latestGoal = goal;
+      if (!first || soonest(goal) < soonest(first)) first = goal;
+      if (!last || latest(goal) > latest(last)) last = goal;
     }
 
     // Duração só de partida com o relógio marcado: horário informado à mão
@@ -153,6 +149,8 @@ export function computeTimeRecords(data: AllData, goals: Goal[]): TimeRecords {
       };
   }
 
+  records.fastestGoal = first;
+  records.latestGoal = last;
   // Com uma partida (ou um gol) só, não há o que comparar.
   if (timed < 2) records.longestMatch = null;
   if (scored < 2) records.latestGoal = null;

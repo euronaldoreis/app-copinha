@@ -14,5 +14,6 @@ export function Elapsed({ since, prefix = "" }: { since: string; prefix?: string
   // no servidor não há "agora": aparece assim que a página abre
   const now = useSyncExternalStore(subscribe, minute, () => null);
   if (now == null) return null;
-  return `${prefix}${formatDuration(now * 60_000 - Date.parse(since))}`;
+  // no mesmo minuto do começo, "agora" (arredondado) vem antes dele
+  return `${prefix}${formatDuration(Math.max(0, now * 60_000 - Date.parse(since)))}`;
 }

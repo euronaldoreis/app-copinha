@@ -39,7 +39,7 @@ export interface BetGame {
   open: boolean;
   closeAt: string | null;
   /** Partida em andamento: placar parcial e o relógio. */
-  live: { segments: Segment[]; home: number; away: number } | null;
+  live: { segments: Segment[]; half: number | null; home: number; away: number } | null;
   count: number;
   total: number;
   /** A aposta deste jogador feita antes do jogo, e as feitas ao vivo. */
@@ -155,7 +155,7 @@ function GameStatus({ game, open, now }: { game: BetGame; open: boolean; now: nu
   if (game.live)
     return (
       <span className="bet-live">
-        <LiveTag segments={game.live.segments} short />
+        <LiveTag segments={game.live.segments} half={game.live.half} short />
         <b className="num">
           {game.live.home} x {game.live.away}
         </b>

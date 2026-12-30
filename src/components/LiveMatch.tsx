@@ -18,6 +18,7 @@ import {
   type ActionState,
 } from "@/app/actions";
 import { formatDuration, formatTime, toLocalInput } from "@/lib/duration";
+import { boardMinute, lastMinute } from "@/lib/gameTime";
 import {
   EXTRA_SECOND,
   SECOND_HALF,
@@ -27,6 +28,7 @@ import {
   isPaused,
   matchDuration,
   minuteAt,
+  minuteText,
   periodName,
   periodShort,
   periodViews,
@@ -60,7 +62,10 @@ export interface LiveMatchData {
 
 const SIDES: GoalSide[] = ["home", "away"];
 /** Minuto de agora, para o gol aparecer no toque (o que vale é o do servidor). */
-const currentMinute = (segments: Segment[]) => minuteAt(segments, Date.now());
+const currentMinute = (segments: Segment[], half: number | null) =>
+  half != null
+    ? boardMinute({ segments, half, over: false }, Date.now())
+    : { minute: minuteAt(segments, Date.now()) };
 
 /**
  * Página de uma partida: placar com relógio, controles do organizador e a
@@ -71,6 +76,7 @@ export function LiveMatch({
   home,
   away,
   goals,
+  half,
   admin,
   running,
 }: {
@@ -78,6 +84,8 @@ export function LiveMatch({
   home: MatchSide;
   away: MatchSide;
   goals: GoalMark[];
+  /** Minuto do placar do jogo: quanto deve durar um tempo. Null: relógio de verdade. */
+  half: number | null;
   admin: boolean;
   /** Edição em andamento: ainda dá para jogar. */
   running: boolean;
@@ -119,7 +127,7 @@ export function LiveMatch({
     navigator.vibrate?.(40);
     run(() => addGoalAction(match.id, who), {
       side: who,
-      minute: currentMinute(segments),
+      ...currentMinute(segments, half),
       period,
     });
   };
@@ -164,7 +172,7 @@ export function LiveMatch({
         ))}
         <div className="game-center">
           {live ? (
-            <LiveTag segments={segments} />
+            <LiveTag segments={segments} half={half} />
           ) : (
             <span className="game-status">
               {match.walkover ? "W.O." : played ? "Encerrada" : "A jogar"}
@@ -484,6 +492,7 @@ export function LiveMatch({
           target={open}
           name={side["goal" in open ? open.goal.side : open.missing].name}
           live={live}
+          board={half != null ? lastMinute(segments, match.knockout) : null}
           close={close}
         />
       )}
@@ -551,7 +560,7 @@ function GoalEvent({
   );
   return (
     <li className={`game-event is-${goal.side}`}>
-      <span className="game-minute num">{goal.minute}&apos;</span>
+      <span className="game-minute num">{minuteText(goal)}</span>
       {edit ? (
         <button
           type="button"
@@ -717,12 +726,15 @@ function MinuteDialog({
   target,
   name,
   live,
+  board,
   close,
 }: {
   matchId: number;
   target: { goal: GoalMark } | { missing: GoalSide };
   name: string;
   live: boolean;
+  /** Vale o minuto do placar do jogo, até este. Null: o de tempo real. */
+  board: number | null;
   close: () => void;
 }) {
   const goal = "goal" in target ? target.goal : null;
@@ -764,7 +776,7 @@ function MinuteDialog({
           −
         </button>
         <input
-          className="score-input"
+          className="score-input is-minute"
           inputMode="numeric"
           autoComplete="off"
           aria-label="Minuto"
@@ -777,6 +789,11 @@ function MinuteDialog({
           +
         </button>
       </div>
+      {board != null && (
+        <p className="mt-3 text-center text-[13px] font-bold text-muted">
+          O minuto do placar do jogo, de 1 a {board}
+        </p>
+      )}
     </Dialog>
   );
 }

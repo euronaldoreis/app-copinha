@@ -444,6 +444,7 @@ export interface TeamStats {
 
 export function computeTeamRanking(data: AllData): TeamStats[] {
   const counted = countedEditionIds(data);
+  const oneTeam = new Set(data.editions.filter((e) => e.oneTeam).map((e) => e.id));
   const playerById = new Map(data.players.map((p) => [p.id, p]));
   const map = new Map<number, TeamStats>(
     data.teams.map((team) => [
@@ -455,6 +456,8 @@ export function computeTeamRanking(data: AllData): TeamStats[] {
     if (entry.teamId == null || !counted.has(entry.editionId)) continue;
     const s = map.get(entry.teamId);
     if (!s) continue;
+    // Um time para todos: conta uma vez, pelo campeão.
+    if (oneTeam.has(entry.editionId) && entry.result !== "campeao") continue;
     s.uses++;
     if (entry.result === "campeao") {
       s.titles++;

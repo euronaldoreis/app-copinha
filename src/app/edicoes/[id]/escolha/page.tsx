@@ -49,6 +49,7 @@ export default async function TeamChoicePage(
         <TeamChoiceAdmin
           editionId={edition.id}
           previousName={previousName}
+          oneTeam={edition.oneTeam}
           withGroups={edition.format === "grupos"}
           locked={locked}
           canRedo={edition.status === "andamento" && !loaded.started}

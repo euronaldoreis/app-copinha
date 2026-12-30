@@ -9,6 +9,7 @@ import {
   updateEditionAction,
 } from "@/app/actions";
 import { DrawPanel } from "@/components/DrawPanel";
+import { SharedTeamControls } from "@/components/SharedTeam";
 import { EntryControls } from "@/components/EntryControls";
 import { FormatFields } from "@/components/FormatFields";
 import { GroupsEditor } from "@/components/GroupsEditor";
@@ -76,6 +77,14 @@ export default async function EditionSettingsPage(
     canAddLate && edition.useTeams
       ? await editionLeftovers(getDb(), edition)
       : { free: [], banned: [] };
+  // Um time para todos: o que saiu no sorteio.
+  const sharedTeam = edition.oneTeam ? (entries.find((e) => e.team)?.team?.name ?? null) : null;
+  const people = entries.map(({ player: p }) => ({
+    id: p.id,
+    name: p.name,
+    photoUrl: p.photoUrl,
+    avatar: p.avatar,
+  }));
   const outside = allPlayers.filter((p) => !inEdition.has(p.id));
   const knownTeams = [
     ...new Set([...edition.teamPool, ...data.teams.map((t) => t.name)]),
@@ -170,7 +179,18 @@ export default async function EditionSettingsPage(
               <p className="text-body text-muted">
                 Troca só o time: jogos, placares e grupos continuam como estão.
               </p>
-              {edition.status === "andamento" && (
+              {edition.oneTeam && (
+                <SharedTeamControls
+                  // recria o campo quando o time muda no servidor
+                  key={sharedTeam}
+                  editionId={edition.id}
+                  team={sharedTeam}
+                  knownTeams={knownTeams}
+                  players={people}
+                  canRedraw={edition.status === "andamento"}
+                />
+              )}
+              {edition.status === "andamento" && !edition.oneTeam && (
                 <p className="text-body text-muted">
                   O time sorteado não tem no jogo? Toque em{" "}
                   <ShuffleIcon
@@ -181,8 +201,8 @@ export default async function EditionSettingsPage(
                   ao lado do jogador para sortear outro.
                 </p>
               )}
-              <ul className="flex flex-col gap-2">
-                {byName.map((e) => (
+              <ul className="flex flex-col gap-2" hidden={edition.oneTeam}>
+                {(edition.oneTeam ? [] : byName).map((e) => (
                   <li
                     key={e.id}
                     className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3"
@@ -226,7 +246,7 @@ export default async function EditionSettingsPage(
                       Já tem placar lançado, então o sorteio dos times não pode mais ser refeito.
                     </p>
                   ) : (
-                    <DrawPanel editionId={edition.id} hasTeams redo />
+                    <DrawPanel editionId={edition.id} hasTeams oneTeam={edition.oneTeam} players={people} redo />
                   )}
                 </div>
               )}
@@ -244,6 +264,7 @@ export default async function EditionSettingsPage(
               }))}
               liga={format === "liga"}
               useTeams={edition.useTeams}
+              sharedTeam={sharedTeam}
               freeTeams={leftovers.free}
               bannedTeams={leftovers.banned}
               players={outside.map((p) => ({ id: p.id, name: p.name }))}

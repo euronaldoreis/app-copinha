@@ -16,6 +16,7 @@ export function LateEntryForm({
   groups,
   liga,
   useTeams,
+  sharedTeam = null,
   freeTeams,
   bannedTeams,
   players,
@@ -25,6 +26,8 @@ export function LateEntryForm({
   groups: { label: string; size: number }[];
   liga: boolean;
   useTeams: boolean;
+  /** Um time para todos: quem entra joga com ele. */
+  sharedTeam?: string | null;
   /** Times do sorteio que ninguém pegou. */
   freeTeams: string[];
   /** Banidos na escolha dos times que não estão com ninguém. */
@@ -74,7 +77,7 @@ export function LateEntryForm({
       ? state.result
       : null;
 
-  const urn = useTeams ? urns.find((u) => u.value === mode) : undefined;
+  const urn = useTeams && !sharedTeam ? urns.find((u) => u.value === mode) : undefined;
   const drawing = urn != null;
   const done = state?.ok && state.result;
 
@@ -122,7 +125,12 @@ export function LateEntryForm({
               </select>
             </label>
           )}
-          {useTeams && (
+          {sharedTeam && (
+            <p className="text-body text-muted sm:self-end">
+              Joga de <b className="text-ink">{sharedTeam}</b>, como todo mundo.
+            </p>
+          )}
+          {useTeams && !sharedTeam && (
             <fieldset className="flex flex-col gap-2">
               <legend className="label">Time</legend>
               {urns.length > 0 && (

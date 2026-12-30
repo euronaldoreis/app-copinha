@@ -2,6 +2,7 @@
 // com o placar e o relógio, e quando a aposta trava ou volta. Só funções puras.
 import type { Bet, Goal, Match } from "@/db/schema";
 import { toChance, type Chance } from "./elo";
+import { estimates, hasBoard, inPeriods } from "./gameTime";
 import {
   EXTRA_FIRST,
   EXTRA_SECOND,
@@ -11,15 +12,11 @@ import {
   isLive,
   isPaused,
   parseTime,
-  playedMs,
   segmentsOf,
   type GoalSide,
   type Segment,
 } from "./live";
 import type { AllData } from "./stats";
-import { knockoutRounds } from "./tournament";
-
-const MIN = 60_000;
 
 /**
  * Quem está na sala vê o gol antes de ele ser marcado. Por isso a aposta só vale
@@ -28,7 +25,9 @@ const MIN = 60_000;
  */
 export const HOLD_MS = 20_000;
 /** Fecha quando falta isto para acabar (na prorrogação, que é curta, um quarto dela). */
-const LAST_MS = MIN;
+const LAST_MS = 60_000;
+/** No minuto do placar: fecha aos 80 e, na prorrogação, aos 115. */
+const lastOnBoard = (time: TimeLeft) => time.length / (time.extra ? 6 : 9);
 /** A cotação anda de tanto em tanto tempo, para não mudar entre ler e tocar. */
 const STEP_MS = 15_000;
 /** Resultado praticamente certo não entra em aposta. */
@@ -37,61 +36,7 @@ const MIN_ODDS = 105;
 const MAX_ODDS = 1000;
 
 // ---------------------------------------------------------------------------
-// Duração
-
-const isFifa = (game: string) => /fifa|\bfc ?\d*\b/i.test(game);
-
-/**
- * Minutos de jogo combinados na copinha: 5, com final de 10. No FIFA, as
- * semifinais têm 7.
- */
-export function matchMinutes(
-  game: string,
-  match: Pick<Match, "stage" | "round">,
-  totalRounds: number,
-): number {
-  if (match.stage !== "mata") return 5;
-  if (match.round === totalRounds) return 10;
-  return match.round === totalRounds - 1 && isFifa(game) ? 7 : 5;
-}
-
-/** Quanto a partida real dura a mais que o combinado (faltas, replays), sem histórico. */
-const USUAL_PACE = 1.25;
-/** Partidas recentes que contam para o ritmo. */
-const PACE_GAMES = 10;
-
-const inPeriods = (segments: Segment[], from: number, to: number, now: number) =>
-  playedMs(
-    segments.filter((s) => s.period >= from && s.period <= to),
-    now,
-  );
-
-/**
- * Ritmo de cada jogo (Bomba Patch, FIFA): duração real, com a bola rolando,
- * sobre a combinada. Aprende com as últimas partidas cronometradas.
- */
-export function paceOf(data: AllData): (game: string) => number {
-  const editions = new Map(data.editions.map((e) => [e.id, e]));
-  const rounds = new Map(
-    data.editions.map((e) => [e.id, knockoutRounds(data.matches.filter((m) => m.editionId === e.id))]),
-  );
-  const seen = { fifa: [] as { at: string; ratio: number }[], outros: [] as { at: string; ratio: number }[] };
-  for (const m of data.matches) {
-    const edition = editions.get(m.editionId);
-    // Nos pênaltis o relógio segue rolando: não serve de medida.
-    if (!edition || !m.endedAt || !m.periods?.length || m.walkover || m.homePens != null) continue;
-    const real = inPeriods(m.periods, 1, SECOND_HALF, Date.parse(m.endedAt));
-    const ratio = real / (matchMinutes(edition.game, m, rounds.get(m.editionId)!) * MIN);
-    if (ratio < 0.5 || ratio > 4) continue; // esqueceram o relógio, ou foi um teste
-    seen[isFifa(edition.game) ? "fifa" : "outros"].push({ at: m.endedAt, ratio });
-  }
-  const average = (list: { at: string; ratio: number }[]) => {
-    const last = list.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PACE_GAMES);
-    return (USUAL_PACE + last.reduce((sum, g) => sum + g.ratio, 0)) / (last.length + 1);
-  };
-  const pace = { fifa: average(seen.fifa), outros: average(seen.outros) };
-  return (game) => pace[isFifa(game) ? "fifa" : "outros"];
-}
+// Quanto falta
 
 export interface TimeLeft {
   /** Quanto falta da etapa (tempo normal ou prorrogação), em ms. */
@@ -244,14 +189,13 @@ type LiveMatch = Pick<
  */
 export function liveDesk(data: AllData) {
   const editions = new Map(data.editions.map((e) => [e.id, e]));
-  const pace = paceOf(data);
+  const estimate = estimates(data);
   const average = goalAverage(data.matches);
   return (match: LiveMatch, goals: GoalStamp[], before: Chance | null, now: number): LiveMarket | null => {
     const edition = editions.get(match.editionId);
     if (!edition || edition.status !== "andamento" || !isLive(match)) return null;
-    const rounds = knockoutRounds(data.matches.filter((m) => m.editionId === edition.id));
-    const minutes = matchMinutes(edition.game, match, rounds);
-    const time = timeLeft(segmentsOf(match), minutes * MIN * pace(edition.game), now);
+    const time = timeLeft(segmentsOf(match), estimate(match), now);
+    const closing = hasBoard(edition.game) ? lastOnBoard(time) : Math.min(LAST_MS, time.length / 4);
     const knockout = match.stage !== "grupo";
     const chance = liveChance({
       before,
@@ -261,8 +205,7 @@ export function liveDesk(data: AllData) {
       time: { ...time, left: Math.ceil(time.left / STEP_MS) * STEP_MS },
     });
     const last = Math.max(0, ...goals.map((g) => parseTime(g.createdAt)).filter((t) => t <= now));
-    const why =
-      time.left <= Math.min(LAST_MS, time.length / 4) ? "fim" : last + HOLD_MS > now ? "gol" : null;
+    const why = time.left <= closing ? "fim" : last + HOLD_MS > now ? "gol" : null;
     return {
       odds: {
         home: price(chance.home),

@@ -8,7 +8,8 @@ import { Avatar } from "./Avatar";
 export interface TvGoal {
   /** Id do gol: só cresce, então um id maior é gol novo. */
   id: number;
-  minute: number;
+  /** "32'" */
+  minute: string;
   scorer: { name: string; photoUrl: string | null; avatar: AvatarLook | null; team: string | null };
   home: { name: string; score: number };
   away: { name: string; score: number };
@@ -56,7 +57,7 @@ export function TvGoalFlash({ goal }: { goal: TvGoal | null }) {
         <span className="tv-goal-text">
           <b>{scorer.name}</b>
           {scorer.team && <i>{scorer.team}</i>}
-          <span className="num">{shown.minute}&apos;</span>
+          <span className="num">{shown.minute}</span>
         </span>
       </div>
       <p className="tv-goal-score num">
