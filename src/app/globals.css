@@ -3996,22 +3996,27 @@ fieldset label:has(input[type="radio"]:checked) {
     background: var(--color-night);
   }
   .lb-ring-vice {
+    --tier-solid: #8450e6;
     --tier: linear-gradient(#d9c4ff, #7a4fd1);
     background: var(--tier);
   }
   .lb-ring-podio {
+    --tier-solid: #2f86f0;
     --tier: linear-gradient(#bfe0ff, #3b82e0);
     background: var(--tier);
   }
   .lb-ring-campeao {
+    --tier-solid: #ffb114;
     --tier: linear-gradient(#ffe58a, #f2a91c);
     background: var(--tier);
   }
   .lb-ring-esmeralda {
+    --tier-solid: #12b35c;
     --tier: linear-gradient(#b8f5d2, #17a85e);
     background: var(--tier);
   }
   .lb-ring-rubi {
+    --tier-solid: #e01b45;
     --tier: linear-gradient(#ffc2cf, #c81d3f);
     background: var(--tier);
   }

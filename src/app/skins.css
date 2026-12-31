@@ -70,37 +70,31 @@
   --fr: linear-gradient(135deg, #fff3b0, #f7b520 22%, #b8650a 38%, #ffe680 54%, #d98a0c 76%, #fff0a0);
 }
 
-/* No retrato, a moldura fica por fora e a cor da categoria continua, num anel
-   encostado na foto. A margem negativa faz o retrato ocupar o mesmo espaço de um
-   sem moldura, para os nomes seguirem alinhados nas listas. */
+/* No retrato, a moldura toma o lugar do anel da categoria, e a cor da categoria
+   passa para o fundo. A margem negativa faz o retrato ocupar o mesmo espaço de
+   um sem moldura, para os nomes seguirem alinhados nas listas. */
 .lb-avatar.fr {
-  --band: 0px;
-  margin: calc(var(--base) - var(--ring) - var(--band));
-  padding: calc(var(--ring) + var(--band));
+  margin: calc(var(--base) - var(--ring));
   background: var(--fr);
 }
-.lb-avatar.fr:not(.lb-ring-participou) {
-  --band: calc(var(--ring) * 0.6 + 1px);
-  position: relative;
-  isolation: isolate;
-}
-.lb-avatar.fr:not(.lb-ring-participou)::before {
-  content: "";
-  position: absolute;
-  inset: var(--ring);
-  z-index: -1;
-  border-radius: 24%;
-  background: var(--tier);
-  box-shadow: 0 0 0 1px var(--color-night);
-}
-/* a sombra da foto taparia a parte de baixo do anel */
+/* a sombra da foto taparia a parte de baixo da moldura */
 .lb-avatar.fr > span {
   box-shadow: none;
 }
-/* Retrato grande e rente às bordas (TV e confronto): os dois anéis cabem no
-   tamanho de um retrato sem moldura. */
-:is(.rivalry-hero-side, .edition-tv-face, .mi-face, .choice-tv-player, .choice-tv-group-row, .tv-goal-face) > .lb-avatar.fr {
-  scale: 0.9;
+.lb-avatar.fr:not(.lb-ring-participou) > span {
+  position: relative;
+  background: var(--tier);
+}
+/* boneco: sai o fundo do desenho */
+.lb-avatar.fr:not(.lb-ring-participou) > span > svg > rect:first-child {
+  fill: transparent;
+}
+/* foto: ela cobre o fundo, então a cor sobe da base e some antes do rosto */
+.lb-avatar.fr:not(.lb-ring-participou) > span:has(> img)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--tier-solid) 8%, transparent 50%);
 }
 
 /* ---- Moldura na carta ---- */

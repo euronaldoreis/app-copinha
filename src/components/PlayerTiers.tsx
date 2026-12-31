@@ -5,8 +5,8 @@ import type { Skin } from "@/lib/shop";
 import { badgeKey } from "@/lib/teamBadge";
 
 // Categoria de cada jogador (nome em minúsculas -> campeao, esmeralda...), lida
-// uma vez no layout. Define a cor do anel do retrato em qualquer tela. Quem
-// comprou moldura na loja aparece com ela por fora desse anel.
+// uma vez no layout. Define a cor da moldura do retrato em qualquer tela. Quem
+// comprou moldura na loja aparece com ela, e a cor da categoria vai para o fundo.
 const TiersContext = createContext<Record<string, string>>({});
 const SkinsContext = createContext<Record<string, Skin>>({});
 const NO_SKIN: Skin = { frame: null, effect: null };
@@ -38,10 +38,10 @@ export function usePlayerSkin(name: string): Skin {
 }
 
 /**
- * Anel do retrato na cor da categoria do jogador (a mesma das cartas), com a
- * moldura que ele comprou na loja por fora. Sem `tier`, usa a categoria do
- * jogador pelo nome; quem ainda não tem categoria fica com o anel escuro ou, se
- * tem moldura, só com ela.
+ * Moldura do retrato na cor da categoria do jogador (a mesma das cartas). Quem
+ * comprou moldura na loja usa a dela, e a cor da categoria passa para o fundo do
+ * retrato (ver skins.css). Sem `tier`, usa a categoria do jogador pelo nome;
+ * quem ainda não tem categoria fica com a moldura escura.
  */
 export function TierRing({
   name,
