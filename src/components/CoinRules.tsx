@@ -85,7 +85,7 @@ function RulesDialog({ close }: { close: () => void }) {
             <li>
               <b>O que você compra é seu</b>
               Molduras e efeitos ficam guardados: troque ou tire quando quiser, sem pagar de novo. A
-              moldura aparece no seu retrato em todo o app.
+              moldura aparece no seu retrato em todo o app, em volta da cor da sua categoria.
             </li>
             <li>
               <b>Placar corrigido</b>

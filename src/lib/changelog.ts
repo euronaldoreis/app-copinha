@@ -27,6 +27,14 @@ const look = (title: string, text: string): Change => ({ kind: "visual", title, 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.7",
+    date: "2026-12-31",
+    title: "Campeão com moldura",
+    changes: [
+      fix("Cor da categoria com moldura", "Quem usava moldura da loja perdia o anel dourado de campeão no retrato. Agora aparecem os dois: a moldura por fora e a cor da categoria por dentro."),
+    ],
+  },
+  {
     version: "4.6",
     date: "2026-12-30",
     title: "Lixocoins",

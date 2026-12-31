@@ -5,8 +5,8 @@ import type { Skin } from "@/lib/shop";
 import { badgeKey } from "@/lib/teamBadge";
 
 // Categoria de cada jogador (nome em minúsculas -> campeao, esmeralda...), lida
-// uma vez no layout. Define a cor da moldura do retrato em qualquer tela. Quem
-// comprou moldura ou efeito na loja aparece com eles no lugar.
+// uma vez no layout. Define a cor do anel do retrato em qualquer tela. Quem
+// comprou moldura na loja aparece com ela por fora desse anel.
 const TiersContext = createContext<Record<string, string>>({});
 const SkinsContext = createContext<Record<string, Skin>>({});
 const NO_SKIN: Skin = { frame: null, effect: null };
@@ -38,10 +38,10 @@ export function usePlayerSkin(name: string): Skin {
 }
 
 /**
- * Moldura do retrato: a que o jogador comprou na loja ou, sem ela, a da cor da
- * categoria dele (a mesma das cartas). Sem
- * `tier`, usa a categoria do jogador pelo nome; quem ainda não tem categoria
- * fica com a moldura escura.
+ * Anel do retrato na cor da categoria do jogador (a mesma das cartas), com a
+ * moldura que ele comprou na loja por fora. Sem `tier`, usa a categoria do
+ * jogador pelo nome; quem ainda não tem categoria fica com o anel escuro ou, se
+ * tem moldura, só com ela.
  */
 export function TierRing({
   name,
@@ -56,13 +56,14 @@ export function TierRing({
 }) {
   const own = usePlayerTier(name);
   const { frame } = usePlayerSkin(name);
-  // A borda colorida acompanha o tamanho do retrato; a comprada é mais larga,
-  // para dar para ver o desenho.
-  const ring = frame ? Math.max(3, Math.round(size * 0.075)) : Math.max(2, Math.round(size * 0.05));
+  // A borda acompanha o tamanho do retrato; a comprada é mais larga, para dar
+  // para ver o desenho.
+  const base = Math.max(2, Math.round(size * 0.05));
+  const ring = frame ? Math.max(3, Math.round(size * 0.075)) : base;
   return (
     <span
-      className={`lb-avatar ${frame ? `fr fr-${frame}` : `lb-ring-${tier ?? own}`}`}
-      style={{ "--ring": `${ring}px` } as CSSProperties}
+      className={`lb-avatar lb-ring-${tier ?? own} ${frame ? `fr fr-${frame}` : ""}`}
+      style={{ "--ring": `${ring}px`, "--base": `${base}px` } as CSSProperties}
     >
       {children}
     </span>
