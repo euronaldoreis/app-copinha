@@ -6,11 +6,13 @@ import type { Db } from "@/db";
 import {
   betHandouts,
   bets,
+  canExchanges,
   editions,
   entries,
   goals,
   matches,
   playerPhotos,
+  purchases,
   teamBadges,
   players,
   teamChoices,
@@ -117,6 +119,8 @@ export const playerColumns = {
   name: players.name,
   photoUrl: players.photoUrl,
   avatar: players.avatar,
+  frame: players.frame,
+  effect: players.effect,
   createdAt: players.createdAt,
 };
 
@@ -370,6 +374,8 @@ export async function deletePlayer(db: Db, id: number) {
   // Quem só apostou, sem jogar, também leva as apostas embora.
   await db.delete(bets).where(eq(bets.playerId, id));
   await db.delete(betHandouts).where(eq(betHandouts.playerId, id));
+  await db.delete(canExchanges).where(eq(canExchanges.playerId, id));
+  await db.delete(purchases).where(eq(purchases.playerId, id));
   await db.delete(playerPhotos).where(eq(playerPhotos.playerId, id));
   await db.delete(players).where(eq(players.id, id));
 }
@@ -1848,6 +1854,7 @@ async function applyPlan(
 async function clearGameData(tx: Db, editionId: number) {
   await tx.delete(goals).where(eq(goals.editionId, editionId));
   await tx.delete(bets).where(eq(bets.editionId, editionId));
+  await tx.delete(canExchanges).where(eq(canExchanges.editionId, editionId));
   await tx.delete(betHandouts).where(eq(betHandouts.editionId, editionId));
 }
 

@@ -61,7 +61,7 @@ export function pct(rec: Record_) {
 }
 
 /** Jogo disputado de verdade: vitória por W.O. não conta gols nem estatísticas. */
-const isPlayed = (m: Match) =>
+export const isPlayed = (m: Match) =>
   !m.walkover &&
   m.homeScore != null &&
   m.awayScore != null &&

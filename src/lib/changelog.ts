@@ -27,6 +27,18 @@ const look = (title: string, text: string): Change => ({ kind: "visual", title, 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.6",
+    date: "2026-12-30",
+    title: "Lixocoins",
+    changes: [
+      news("Lixocoins", "Vitória vale 30, empate 10, e o pódio dá bônus. As copinhas antigas contam: você já começa com saldo."),
+      news("Loja do Lixão", "12 molduras e 9 efeitos para a sua carta. Experimente antes de comprar; o que você compra é seu."),
+      news("Latinhas viram lixocoins", "Terminou a copinha com mais de 100 latinhas? Troque o lucro na loja ou na Lixos Bet."),
+      news("Extrato e Ricaços", "De onde veio e para onde foi cada moeda, e quem mais juntou."),
+      look("Seu retrato com moldura", "A moldura que você usa aparece no seu retrato em todo o app, até na TV."),
+    ],
+  },
+  {
     version: "4.5",
     date: "2026-12-30",
     title: "Menu com vida",

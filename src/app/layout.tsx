@@ -8,13 +8,18 @@ import { PlayerTiersProvider } from "@/components/PlayerTiers";
 import { TeamBadgesProvider } from "@/components/TeamBadges";
 import { TopBarBrand } from "@/components/TopBarBrand";
 import { LockIcon, SettingsIcon } from "@/components/icons";
-import { Ball3D, Trophy3D } from "@/components/icons3d";
-import { isAdmin } from "@/lib/auth";
+import { Ball3D, Coin3D, Trophy3D } from "@/components/icons3d";
+import { getDb } from "@/db";
+import { currentPlayerId, isAdmin } from "@/lib/auth";
+import { coinsText, formatCoins } from "@/lib/coins";
+import { getAccount } from "@/lib/coinServices";
 import { getData } from "@/lib/data";
+import { skinOf } from "@/lib/shop";
 import { computeRanking } from "@/lib/stats";
 import { badgeKey, badgePath } from "@/lib/teamBadge";
 import { tierOf } from "@/lib/tier";
 import "./globals.css";
+import "./skins.css";
 
 // Texto corrido: redonda e legível, com peso para os destaques.
 const bodyFont = Nunito({
@@ -79,7 +84,8 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [admin, data] = await Promise.all([isAdmin(), getData()]);
+  const [admin, data, myId] = await Promise.all([isAdmin(), getData(), currentPlayerId()]);
+  const account = myId != null ? await getAccount(getDb(), data, myId) : null;
   const editions = data.editions.filter(
     (e) => e.status !== "inscricoes",
   ).length;
@@ -96,6 +102,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       tierOf(r.bestResult, r.titles),
     ]),
   );
+  // Moldura e efeito que cada um comprou na loja, também em todas as telas.
+  const skins = Object.fromEntries(
+    data.players
+      .filter((p) => p.frame || p.effect)
+      .map((p) => [badgeKey(p.name), skinOf(p)]),
+  );
   return (
     <html
       lang="pt-BR"
@@ -109,14 +121,29 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-2 px-3.5">
             <TopBarBrand />
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="pill" title={`${editions} edições`}>
+              {/* com o saldo ao lado, no celular estreito não cabem os dois */}
+              <span
+                className={`pill ${account ? "max-[369px]:hidden" : ""}`}
+                title={`${editions} edições`}
+              >
                 <Trophy3D width={22} height={22} />
                 <span className="num">{editions}</span>
               </span>
-              <span className="pill" title={`${games} jogos`}>
-                <Ball3D width={22} height={22} />
-                <span className="num">{games}</span>
-              </span>
+              {account ? (
+                <Link
+                  href="/loja"
+                  className="pill pill-coins"
+                  aria-label={`Loja: você tem ${coinsText(account.balance)}`}
+                >
+                  <Coin3D width={22} height={22} />
+                  <span className="num">{formatCoins(account.balance)}</span>
+                </Link>
+              ) : (
+                <span className="pill" title={`${games} jogos`}>
+                  <Ball3D width={22} height={22} />
+                  <span className="num">{games}</span>
+                </span>
+              )}
               {admin ? (
                 <Link
                   href="/admin"
@@ -138,7 +165,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
         <main className="mx-auto w-full max-w-3xl px-4 pb-36 pt-5">
-          <PlayerTiersProvider tiers={tiers}>
+          <PlayerTiersProvider tiers={tiers} skins={skins}>
             <TeamBadgesProvider badges={badges}>{children}</TeamBadgesProvider>
           </PlayerTiersProvider>
         </main>

@@ -6,6 +6,7 @@ import type { AvatarLook } from "@/lib/sprite";
 import Link from "next/link";
 import { TIER_LABELS, type Tier } from "@/lib/tier";
 import { Avatar } from "./Avatar";
+import { CardSkin } from "./CardSkin";
 import { TrophyIcon } from "./icons";
 
 export interface PlayerItem {
@@ -45,6 +46,7 @@ export function searchPlayers<P extends { name: string }>(players: P[], query: s
 export function PlayerCardBody({ p, compact = false }: { p: PlayerItem; compact?: boolean }) {
   return (
     <>
+      <CardSkin name={p.name} />
       <span className="flex w-full items-center justify-between">
         <span className="player-badge">Nv {p.level}</span>
         <span className="player-badge !px-1.5" title={plural(p.titles, "título", "títulos")}>

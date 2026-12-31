@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import { deletePlayerAction } from "@/app/actions";
 import { Arcade } from "@/components/Arcade";
 import { Avatar } from "@/components/Avatar";
+import { CardSkin } from "@/components/CardSkin";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Disclosure, Empty, Section } from "@/components/ui";
 import { ChevronIcon, PencilIcon, SwordsIcon, TrophyIcon } from "@/components/icons";
 import { RecentForm } from "@/components/RecentForm";
-import { Ball3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d";
+import { Ball3D, Coin3D, Gem3D, Podium3D, Star3D, Trophy3D } from "@/components/icons3d";
 import { ProfileCard } from "@/components/ProfileCard";
 import { cardHighlight, TIER_LABELS, tierOf, type CardHighlight, type Tier } from "@/lib/tier";
 import type { Edition, Entry, Team } from "@/db/schema";
@@ -71,6 +72,7 @@ function CardBack({
     );
   return (
     <>
+      <CardSkin name={name} />
       <span className="card-back-emblem">{icon}</span>
       <span className="card-back-title">
         <span className="card-back-kicker">Jogador</span>
@@ -208,6 +210,7 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
             label={`${highlight.title}: ${highlight.count} ${highlight.text}`}
             back={<CardBack tier={tier} highlight={highlight} name={player.name} />}
           >
+            <CardSkin name={player.name} />
             <span className="flex w-full items-center justify-between gap-1">
               <span className="player-badge" title="Nível: edições disputadas">
                 Nv {stats.participations}
@@ -240,6 +243,12 @@ export default async function PlayerPage(props: PageProps<"/jogadores/[id]">) {
             >
               <PencilIcon width={18} height={18} />
               {isMe && !admin ? "Meu visual" : "Editar"}
+            </Link>
+          )}
+          {isMe && (
+            <Link href="/loja" className="btn w-full justify-center !px-2">
+              <Coin3D width={22} height={22} />
+              Loja
             </Link>
           )}
         </div>

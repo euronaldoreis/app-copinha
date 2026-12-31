@@ -1,0 +1,634 @@
+/* Molduras e efeitos da loja (src/lib/shop.ts, components/CardSkin.tsx).
+   A moldura vale na carta (.card-fr) e no retrato (.lb-avatar.fr); o efeito,
+   só na carta (.card-fx). Tudo o que se mexe é transform ou opacity. */
+
+:root {
+  --sk-conf1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='110' viewBox='0 0 96 110'%3E%3Crect x='8' y='12' width='6' height='3.6' rx='.8' fill='%23ff5a7a' transform='rotate(20 8 12)'/%3E%3Crect x='40' y='30' width='6' height='3.6' rx='.8' fill='%23ffe14d' transform='rotate(-30 40 30)'/%3E%3Crect x='74' y='8' width='6' height='3.6' rx='.8' fill='%235be0ff' transform='rotate(60 74 8)'/%3E%3Crect x='20' y='62' width='6' height='3.6' rx='.8' fill='%237cf06a' transform='rotate(-15 20 62)'/%3E%3Crect x='58' y='76' width='6' height='3.6' rx='.8' fill='%23fff' transform='rotate(35 58 76)'/%3E%3Crect x='84' y='52' width='6' height='3.6' rx='.8' fill='%23ff9a3d' transform='rotate(-50 84 52)'/%3E%3Crect x='36' y='98' width='6' height='3.6' rx='.8' fill='%23c79bff' transform='rotate(10 36 98)'/%3E%3C/svg%3E");
+  --sk-conf2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='90' viewBox='0 0 84 90'%3E%3Crect x='14' y='20' width='5' height='3' rx='.8' fill='%23fff' transform='rotate(-40 14 20)'/%3E%3Crect x='52' y='10' width='5' height='3' rx='.8' fill='%23ff9a3d' transform='rotate(15 52 10)'/%3E%3Crect x='70' y='46' width='5' height='3' rx='.8' fill='%23ff5a7a' transform='rotate(70 70 46)'/%3E%3Crect x='28' y='58' width='5' height='3' rx='.8' fill='%235be0ff' transform='rotate(30 28 58)'/%3E%3Crect x='56' y='78' width='5' height='3' rx='.8' fill='%237cf06a' transform='rotate(-25 56 78)'/%3E%3C/svg%3E");
+  --sk-neve1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='100' viewBox='0 0 90 100'%3E%3Ccircle cx='12' cy='14' r='2.6' fill='%23fff' fill-opacity='1'/%3E%3Ccircle cx='48' cy='34' r='2' fill='%23fff' fill-opacity='1'/%3E%3Ccircle cx='78' cy='10' r='2.9' fill='%23fff' fill-opacity='1'/%3E%3Ccircle cx='26' cy='66' r='2.3' fill='%23fff' fill-opacity='1'/%3E%3Ccircle cx='66' cy='80' r='2.7' fill='%23fff' fill-opacity='1'/%3E%3Ccircle cx='6' cy='92' r='1.8' fill='%23fff' fill-opacity='1'/%3E%3C/svg%3E");
+  --sk-neve2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='80' viewBox='0 0 70 80'%3E%3Ccircle cx='10' cy='20' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='36' cy='6' r='1.6' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='58' cy='38' r='1.3' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='22' cy='54' r='1.5' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='48' cy='70' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3C/svg%3E");
+  --sk-latas1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='130' viewBox='0 0 100 130'%3E%3Cg transform='translate(20 22) rotate(-24)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%23e5383b' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(74 58) rotate(32)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%231f9d55' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(34 104) rotate(14)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%23f7a81d' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-latas2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='150' viewBox='0 0 120 150'%3E%3Cg transform='translate(96 24) rotate(60)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%232f7de1' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(14 78) rotate(-50)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%23e5383b' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(66 128) rotate(-12)'%3E%3Crect x='-5' y='-8' width='10' height='16' rx='2' fill='%231f9d55' stroke='%230a1a52' stroke-width='1.5'/%3E%3Cpath d='M-5-4.5h10M-5 4.5h10' stroke='%23e7eefb' stroke-width='1.6'/%3E%3Cpath d='M-2-2v4' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-moedas1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='130' viewBox='0 0 100 130'%3E%3Cg transform='translate(18 20) rotate(10)'%3E%3Ccircle r='7.5' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='5.0' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='7.1 3.2'/%3E%3Cpath d='M-4.1 -3.8A5.6 5.6 0 0 1 0 -5.7' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(70 52) rotate(-30)'%3E%3Ccircle r='8.5' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='5.6' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='8.1 3.7'/%3E%3Cpath d='M-4.7 -4.2A6.4 6.4 0 0 1 0 -6.5' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(36 98) rotate(60)'%3E%3Ccircle r='7' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='4.6' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='6.6 3.0'/%3E%3Cpath d='M-3.9 -3.5A5.2 5.2 0 0 1 0 -5.3' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-moedas2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='140' viewBox='0 0 120 140'%3E%3Cg transform='translate(98 30) rotate(0)'%3E%3Ccircle r='6' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='4.0' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='5.7 2.6'/%3E%3Cpath d='M-3.3 -3.0A4.5 4.5 0 0 1 0 -4.6' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(10 74) rotate(40)'%3E%3Ccircle r='5.5' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='3.6' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='5.2 2.4'/%3E%3Cpath d='M-3.0 -2.8A4.1 4.1 0 0 1 0 -4.2' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3Cg transform='translate(62 122) rotate(-20)'%3E%3Ccircle r='6.5' fill='%23ffc83d' stroke='%230a1a52' stroke-width='1.6'/%3E%3Ccircle r='4.3' fill='none' stroke='%23c9780a' stroke-width='1.3' stroke-dasharray='6.2 2.8'/%3E%3Cpath d='M-3.6 -3.2A4.9 4.9 0 0 1 0 -4.9' stroke='%23fff6c9' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-brasa1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='110' viewBox='0 0 90 110'%3E%3Ccircle cx='14' cy='20' r='4.2' fill='%23ffd23f' fill-opacity='.28'/%3E%3Ccircle cx='14' cy='20' r='2' fill='%23ffd23f'/%3E%3Ccircle cx='52' cy='46' r='3.4' fill='%23ff8a1f' fill-opacity='.28'/%3E%3Ccircle cx='52' cy='46' r='1.6' fill='%23ff8a1f'/%3E%3Ccircle cx='76' cy='14' r='3.8' fill='%23ffb52e' fill-opacity='.28'/%3E%3Ccircle cx='76' cy='14' r='1.8' fill='%23ffb52e'/%3E%3Ccircle cx='30' cy='82' r='3.2' fill='%23ff6a1f' fill-opacity='.28'/%3E%3Ccircle cx='30' cy='82' r='1.5' fill='%23ff6a1f'/%3E%3Ccircle cx='68' cy='94' r='4.4' fill='%23ffd23f' fill-opacity='.28'/%3E%3Ccircle cx='68' cy='94' r='2.1' fill='%23ffd23f'/%3E%3C/svg%3E");
+  --sk-brasa2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='90' viewBox='0 0 70 90'%3E%3Ccircle cx='20' cy='12' r='2.3' fill='%23ffb52e' fill-opacity='.28'/%3E%3Ccircle cx='20' cy='12' r='1.1' fill='%23ffb52e'/%3E%3Ccircle cx='54' cy='40' r='2.7' fill='%23ffd23f' fill-opacity='.28'/%3E%3Ccircle cx='54' cy='40' r='1.3' fill='%23ffd23f'/%3E%3Ccircle cx='12' cy='64' r='2.5' fill='%23ff8a1f' fill-opacity='.28'/%3E%3Ccircle cx='12' cy='64' r='1.2' fill='%23ff8a1f'/%3E%3Ccircle cx='44' cy='80' r='2.1' fill='%23ffd23f' fill-opacity='.28'/%3E%3Ccircle cx='44' cy='80' r='1' fill='%23ffd23f'/%3E%3C/svg%3E");
+  --sk-chuva: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='70' viewBox='0 0 60 70'%3E%3Cg stroke='%23bfe3ff' stroke-opacity='.75' stroke-width='1.3' stroke-linecap='round'%3E%3Cpath d='M12 4l-3 13M38 16l-3 13M54 40l-3 13M24 48l-3 13'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-raio: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='80' viewBox='0 0 40 80'%3E%3Cpath d='M25 2 8 40h11L12 78 34 32H22L31 2Z' fill='%23fff7c2' stroke='%23ffd23f' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --sk-mosca: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='16' viewBox='0 0 20 16'%3E%3Cg stroke='%230a1a52' stroke-width='1'%3E%3Cellipse cx='6.5' cy='5' rx='4.5' ry='2.7' fill='%23eaf6ff' fill-opacity='.9' transform='rotate(28 6.5 5)'/%3E%3Cellipse cx='13.5' cy='5' rx='4.5' ry='2.7' fill='%23eaf6ff' fill-opacity='.9' transform='rotate(-28 13.5 5)'/%3E%3C/g%3E%3Cellipse cx='10' cy='9.5' rx='3.3' ry='4.5' fill='%231b1230'/%3E%3Ccircle cx='8.6' cy='5.8' r='1.3' fill='%23ff5a4d'/%3E%3Ccircle cx='11.4' cy='5.8' r='1.3' fill='%23ff5a4d'/%3E%3C/svg%3E");
+  --sk-fedor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='46' viewBox='0 0 16 46'%3E%3Cpath d='M8 44c-6-7 6-11 0-19S14 12 8 2' fill='none' stroke='%230a1a52' stroke-opacity='.45' stroke-width='5.5' stroke-linecap='round'/%3E%3Cpath d='M8 44c-6-7 6-11 0-19S14 12 8 2' fill='none' stroke='%23b6f23c' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --sk-estrelas: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='120' viewBox='0 0 100 120'%3E%3Cpath d='M14 22L15.9 28.1 22 30 15.9 31.9 14 38 12.1 31.9 6 30 12.1 28.1Z' fill='%23fffbe0'/%3E%3Cpath d='M88 16L89.4 20.6 94 22 89.4 23.4 88 28 86.6 23.4 82 22 86.6 20.6Z' fill='%23fffbe0'/%3E%3Cpath d='M82 76L83.9 82.1 90 84 83.9 85.9 82 92 80.1 85.9 74 84 80.1 82.1Z' fill='%23fffbe0'/%3E%3Cpath d='M20 86.5L21.3 90.7 25.5 92 21.3 93.3 20 97.5 18.7 93.3 14.5 92 18.7 90.7Z' fill='%23fffbe0'/%3E%3C/svg%3E");
+  --sk-anel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='16' viewBox='0 0 26 16'%3E%3Cellipse cx='13' cy='8' rx='11.5' ry='6.5' fill='%23dfe6f1' stroke='%230a1a52' stroke-width='1.6'/%3E%3Cellipse cx='16.5' cy='8' rx='5' ry='3.2' fill='%235b6780' stroke='%230a1a52' stroke-width='1.3'/%3E%3Ccircle cx='6.5' cy='8' r='1.8' fill='%238d99ab' stroke='%230a1a52'/%3E%3C/svg%3E");
+  --sk-gelo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='18' viewBox='0 0 46 18'%3E%3Cpath d='M0 0h46l-3 7-3-5-4 14-4-13-4 7-4-6-4 11-5-11-3 5-4-7-3 9Z' fill='%23e9f9ff' stroke='%235fb8f0' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --sk-fogo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='30' viewBox='0 0 36 30'%3E%3Cpath d='M0 30V16c3 1 4-3 4-7 4 3 5 7 5 10 3-3 5-10 3-17 7 4 9 12 8 17 2-1 3-4 3-6 3 3 3 6 3 8 3-1 5-5 5-9 4 4 5 9 5 12v6Z' fill='%23f2401a'/%3E%3Cpath d='M0 30v-7c3 0 5-2 6-5 2 3 2 5 2 7 3-2 5-7 5-12 4 4 5 9 5 12 2 0 4-2 5-5 1 2 2 4 1 6 4-1 6-3 7-6 3 3 4 6 5 8v2Z' fill='%23ffc83d'/%3E%3C/svg%3E");
+  --sk-gosma: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='28' viewBox='0 0 112 28'%3E%3Cpath d='M-4-5H116V5c0 0 0 4 -3.5 4s-3.5-4 -3.5-4q-2-2.5-4 0c0 0 0 13 -4.5 13s-4.5-13 -4.5-13q-2-2.5-4 0c0 0 0 5 -3.0 5s-3.0-5 -3.0-5q-2-2.5-4 0c0 0 0 9 -4.0 9s-4.0-9 -4.0-9q-2-2.5-4 0c0 0 0 19 -5.0 19s-5.0-19 -5.0-19q-2-2.5-4 0c0 0 0 6 -3.5 6s-3.5-6 -3.5-6q-2-2.5-4 0c0 0 0 12 -4.5 12s-4.5-12 -4.5-12q-2-2.5-4 0c0 0 0 4 -3.5 4s-3.5-4 -3.5-4q-2-2.5-4 0c0 0 0 16 -4.0 16s-4.0-16 -4.0-16q-2-2.5-4 0c0 0 0 7 -4.5 7s-4.5-7 -4.5-7q-2-2.5-4 0H-4Z' fill='%23a6f01a' stroke='%232b6a00' stroke-width='1.3' stroke-linejoin='round'/%3E%3Cg fill='%23f0ffb8'%3E%3Ccircle cx='96' cy='9' r='1.5'/%3E%3Ccircle cx='61' cy='13' r='1.6'/%3E%3Ccircle cx='17' cy='11' r='1.4'/%3E%3C/g%3E%3C/svg%3E");
+  --sk-no: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='24' viewBox='0 0 34 24'%3E%3Cpath d='M17 15C10 2 3 1 2 6s7 9 15 9ZM17 15C24 2 31 1 32 6s-7 9-15 9Z' fill='%23e5383b' stroke='%230a1a52' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M12 13h10l3 9H9Z' fill='%232b2f3d' stroke='%230a1a52' stroke-width='1.8' stroke-linejoin='round'/%3E%3Crect x='11' y='11.5' width='12' height='5' rx='2.5' fill='%23ff6f61' stroke='%230a1a52' stroke-width='1.6'/%3E%3C/svg%3E");
+  --sk-coroa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='30' viewBox='0 0 44 30'%3E%3Cpath d='M4 25 2 8l10 7L22 2l10 13 10-7-2 17Z' fill='%23ffc83d' stroke='%230a1a52' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M5.5 24h33' stroke='%23d9820c' stroke-width='4'/%3E%3Cpath d='M4.5 27.5h35' stroke='%230a1a52' stroke-width='2.2' stroke-linecap='round'/%3E%3Cg stroke='%230a1a52' stroke-width='1.3'%3E%3Ccircle cx='22' cy='18' r='3.2' fill='%23ff4d6d'/%3E%3Ccircle cx='12' cy='20' r='2.1' fill='%233fd98a'/%3E%3Ccircle cx='32' cy='20' r='2.1' fill='%235be0ff'/%3E%3C/g%3E%3Ccircle cx='22' cy='3.5' r='2.4' fill='%23fff3b0' stroke='%230a1a52' stroke-width='1.3'/%3E%3C/svg%3E");
+}
+
+/* ---- Molduras: o material de cada uma ---- */
+.fr-papelao {
+  --fr: linear-gradient(100deg, rgb(255 255 255 / 0.28), transparent 35% 70%, rgb(60 30 0 / 0.22)),
+    repeating-linear-gradient(90deg, #d3a36c 0 4px, #b5834a 4px 6px);
+}
+.fr-saco {
+  --fr: linear-gradient(112deg, #14161f 0 6%, #6d7488 8%, #20232f 13% 27%, #3a3f50 31%, #14161f 36% 52%, #7d859b 55%, #232634 60% 78%, #4a5063 82%, #14161f 88%);
+  --fr-line: #59607a;
+}
+.fr-lata {
+  --fr: linear-gradient(118deg, #f7faff 0 9%, #8d99ab 9% 21%, #dbe2ec 21% 34%, #6f7c90 34% 42%, #f1f5fa 42% 57%, #98a5b7 57% 69%, #e3e9f1 69% 83%, #76839a 83%);
+}
+.fr-rede {
+  --fr: repeating-linear-gradient(45deg, #fff 0 1.4px, transparent 1.4px 5.6px),
+    repeating-linear-gradient(-45deg, #fff 0 1.4px, transparent 1.4px 5.6px), #33508f;
+  --fr-line: #fff;
+}
+.fr-faixa {
+  --fr: repeating-linear-gradient(-45deg, #ffcf1f 0 7px, #17171c 7px 14px);
+}
+.fr-gramado {
+  --fr: repeating-linear-gradient(90deg, #37ad43 0 9px, #258530 9px 18px);
+  --fr-line: #fff;
+}
+.fr-neon {
+  --fr: linear-gradient(135deg, #ff3dd8, #8b3dff 50%, #1de9ff);
+  --fr-line: #fff;
+}
+.fr-gelo {
+  --fr: linear-gradient(125deg, #fff 0 8%, #9fdcff 8% 20%, #e3f6ff 20% 31%, #5fb8f0 31% 45%, #f4fcff 45% 56%, #86cdf7 56% 72%, #d6f1ff 72% 84%, #4aa6e6 84%);
+}
+.fr-chamas {
+  --fr: linear-gradient(0deg, #ffe45c, #ff9a1f 28%, #f2401a 62%, #8e1010);
+}
+.fr-radioativo {
+  --fr: linear-gradient(180deg, #d6ff3a, #7ee000 45%, #2f9a00);
+}
+.fr-holografica {
+  --fr: linear-gradient(115deg, #ff8ad1, #ffd36e 20%, #8affc1 40%, #7cc8ff 60%, #c79bff 80%, #ff8ad1);
+}
+.fr-rei {
+  --fr: linear-gradient(135deg, #fff3b0, #f7b520 22%, #b8650a 38%, #ffe680 54%, #d98a0c 76%, #fff0a0);
+}
+
+/* No retrato, ela toma o lugar da cor da categoria. */
+.lb-avatar.fr {
+  background: var(--fr);
+}
+
+/* ---- Moldura na carta ---- */
+.player-card:has(> .card-fr, > .card-fx) {
+  isolation: isolate;
+}
+/* a carta que vira no perfil já tem posição própria */
+.player-card:not(.card-face):has(> .card-fr, > .card-fx) {
+  position: relative;
+}
+.player-card:has(> .card-fr) {
+  overflow: visible;
+}
+/* O reflexo das cartas de pedra preciosa sairia da carta: passa para dentro
+   de .card-gloss, que o corta. */
+.player-card:has(> .card-fr)::after {
+  content: none;
+}
+.card-gloss {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.tier-rubi > .card-gloss::after,
+.tier-esmeralda > .card-gloss::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(115deg, transparent 40%, rgb(255 240 245 / 0.7) 47%, rgb(255 255 255 / 0.9) 50%, rgb(255 255 255 / 0.45) 53%, transparent 60%);
+  transform: translateX(-60%);
+  animation: gem-shine 3.2s ease-in-out infinite;
+}
+.card-fr {
+  --fw: 7px;
+  position: absolute;
+  inset: -3px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+.profile-card > .card-fr,
+.welcome-card > .card-fr,
+.shop-preview > .card-fr {
+  --fw: 9px;
+}
+/* o anel */
+.card-fr > i {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: var(--fw);
+  border-radius: inherit;
+  background: var(--fr);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* o filete de dentro */
+.card-fr::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--fw) - 1px);
+  z-index: 1;
+  border: 2px solid var(--fr-line, var(--color-night));
+  border-radius: 4px;
+}
+/* o enfeite de cada uma */
+.card-fr::after {
+  position: absolute;
+  z-index: 3;
+  background: center / contain no-repeat;
+}
+.card-fr.fr-papelao::after {
+  content: "";
+  top: -5px;
+  left: calc(50% - 19px);
+  width: 38px;
+  height: 13px;
+  rotate: -4deg;
+  background: linear-gradient(90deg, rgb(255 246 214 / 0.95), rgb(240 222 170 / 0.85));
+  clip-path: polygon(0 0, 4% 25%, 0 50%, 4% 75%, 0 100%, 100% 100%, 96% 75%, 100% 50%, 96% 25%, 100% 0);
+}
+.card-fr.fr-saco::after {
+  content: "";
+  top: -13px;
+  left: calc(50% - 15px);
+  width: 30px;
+  height: 21px;
+  background-image: var(--sk-no);
+}
+.card-fr.fr-lata::after {
+  content: "";
+  top: -5px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 15px;
+  background-image: var(--sk-anel);
+}
+.card-fr.fr-neon {
+  box-shadow:
+    0 0 10px rgb(255 61 216 / 0.8),
+    0 0 24px rgb(29 233 255 / 0.55);
+}
+/* a placa que falha */
+.card-fr.fr-neon > i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #1a0b3a;
+  opacity: 0;
+  animation: neon-flicker 5s linear infinite;
+}
+@keyframes neon-flicker {
+  0%,
+  90%,
+  93%,
+  97% {
+    opacity: 0;
+  }
+  91.5%,
+  95% {
+    opacity: 0.65;
+  }
+}
+.card-fr.fr-gelo::after {
+  content: "";
+  top: calc(var(--fw) - 1px);
+  right: var(--fw);
+  left: var(--fw);
+  z-index: 1;
+  height: 16px;
+  background: var(--sk-gelo) 0 0 / 40px 16px repeat-x;
+}
+.card-fr.fr-chamas {
+  box-shadow: 0 0 16px rgb(255 110 20 / 0.75);
+}
+.card-fr.fr-chamas::after {
+  content: "";
+  right: calc(var(--fw) - 3px);
+  bottom: calc(var(--fw) - 2px);
+  left: calc(var(--fw) - 3px);
+  z-index: 1;
+  height: 58px;
+  background: var(--sk-fogo) center bottom / 40px 100% repeat-x;
+  transform-origin: bottom;
+  animation: flame-lick 0.9s ease-in-out infinite alternate;
+}
+.shop-item .fr-chamas::after {
+  height: 32px;
+  background-size: 34px 100%;
+}
+@keyframes flame-lick {
+  from {
+    transform: scaleY(0.78);
+  }
+  to {
+    transform: scaleY(1.12) skewX(-4deg);
+  }
+}
+.card-fr.fr-radioativo {
+  box-shadow: 0 0 16px rgb(150 255 30 / 0.7);
+}
+.card-fr.fr-radioativo::after {
+  content: "";
+  top: calc(var(--fw) - 2px);
+  right: calc(var(--fw) - 1px);
+  left: calc(var(--fw) - 1px);
+  z-index: 1;
+  height: 28px;
+  background: var(--sk-gosma) top / 100% 100% no-repeat;
+  transform-origin: top;
+  animation: slime-drip 3.4s ease-in-out infinite alternate;
+}
+@keyframes slime-drip {
+  from {
+    transform: scaleY(0.8);
+  }
+  to {
+    transform: scaleY(1.2);
+  }
+}
+.card-fr.fr-holografica > i::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 260px;
+  aspect-ratio: 1;
+  margin: -130px;
+  background: conic-gradient(#ff8ad1, #ffd36e, #8affc1, #7cc8ff, #c79bff, #ff8ad1, #ffd36e, #8affc1, #7cc8ff, #c79bff, #ff8ad1);
+  animation: holo-turn 7s linear infinite;
+}
+.profile-card > .fr-holografica > i::before,
+.welcome-card > .fr-holografica > i::before,
+.shop-preview > .fr-holografica > i::before {
+  width: 340px;
+  margin: -170px;
+}
+@keyframes holo-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* a película de figurinha por cima da carta */
+.card-fr.fr-holografica::after {
+  content: "";
+  inset: var(--fw);
+  z-index: 1;
+  border-radius: 4px;
+  background: linear-gradient(115deg, rgb(255 90 200 / 0.55), rgb(255 230 90 / 0.4) 22%, rgb(90 255 190 / 0.5) 45%, rgb(90 170 255 / 0.5) 68%, rgb(200 110 255 / 0.55));
+  mix-blend-mode: overlay;
+}
+.card-fr.fr-rei {
+  box-shadow: 0 0 16px rgb(255 200 61 / 0.75);
+}
+/* pedras no meio dos lados e embaixo */
+.card-fr.fr-rei > i {
+  background:
+    radial-gradient(circle at calc(var(--fw) / 2) 50%, #ff6f8b 0 calc(var(--fw) * 0.24), #a3122f calc(var(--fw) * 0.24) calc(var(--fw) * 0.42), transparent calc(var(--fw) * 0.46)),
+    radial-gradient(circle at calc(100% - var(--fw) / 2) 50%, #ff6f8b 0 calc(var(--fw) * 0.24), #a3122f calc(var(--fw) * 0.24) calc(var(--fw) * 0.42), transparent calc(var(--fw) * 0.46)),
+    radial-gradient(circle at 25% calc(100% - var(--fw) / 2), #6ef0a8 0 calc(var(--fw) * 0.24), #0b6e3d calc(var(--fw) * 0.24) calc(var(--fw) * 0.42), transparent calc(var(--fw) * 0.46)),
+    radial-gradient(circle at 75% calc(100% - var(--fw) / 2), #6ef0a8 0 calc(var(--fw) * 0.24), #0b6e3d calc(var(--fw) * 0.24) calc(var(--fw) * 0.42), transparent calc(var(--fw) * 0.46)),
+    var(--fr);
+}
+.card-fr.fr-rei > i::before {
+  content: "";
+  position: absolute;
+  inset: -20% -80%;
+  background: linear-gradient(115deg, transparent 44%, rgb(255 255 255 / 0.95) 50%, transparent 56%);
+  transform: translateX(-60%);
+  animation: gem-shine 3.6s ease-in-out infinite;
+}
+.card-fr.fr-rei::after {
+  content: "";
+  top: -17px;
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 25px;
+  background-image: var(--sk-coroa);
+}
+
+/* ---- Efeitos: até três camadas do tamanho da carta ---- */
+.card-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  pointer-events: none;
+}
+.card-fx > i {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+/* nome, nível e títulos ficam sempre legíveis */
+.player-card:has(> .card-fx, > .card-fr) > :is(.player-plate, .text-title, .num, .justify-between, .card-back-title, .card-back-count, .card-back-name) {
+  position: relative;
+  z-index: 2;
+}
+
+/* Caindo (ou subindo): um ladrilho que anda exatamente a própria altura. */
+.fx-confete > i,
+.fx-neve > i,
+.fx-latinhas > i,
+.fx-moedas > i,
+.fx-brasas > i {
+  top: calc(-1 * var(--h));
+  background: var(--tile) var(--x, 0) 0 / var(--w) var(--h);
+  animation: fx-fall var(--t) linear infinite;
+}
+@keyframes fx-fall {
+  to {
+    transform: translateY(var(--h));
+  }
+}
+.card-fx:is(.fx-confete, .fx-neve, .fx-latinhas, .fx-moedas, .fx-brasas) > i:nth-child(3) {
+  display: none;
+}
+.fx-confete > i {
+  --tile: var(--sk-conf1);
+  --w: 96px;
+  --h: 110px;
+  --t: 4.6s;
+}
+.fx-confete > i:nth-child(2) {
+  --tile: var(--sk-conf2);
+  --w: 84px;
+  --h: 90px;
+  --t: 6.4s;
+  --x: 22px;
+}
+.fx-neve > i {
+  --tile: var(--sk-neve1);
+  --w: 90px;
+  --h: 100px;
+  --t: 7s;
+}
+.fx-neve > i:nth-child(2) {
+  --tile: var(--sk-neve2);
+  --w: 70px;
+  --h: 80px;
+  --t: 9.5s;
+  --x: 18px;
+}
+/* neve acumulada embaixo */
+.fx-neve::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  height: 9px;
+  background: radial-gradient(ellipse 22px 8px at 50% 100%, #fff 98%, transparent) 0 0 / 30px 100%;
+}
+.fx-latinhas > i {
+  --tile: var(--sk-latas1);
+  --w: 100px;
+  --h: 130px;
+  --t: 4.4s;
+}
+.fx-latinhas > i:nth-child(2) {
+  --tile: var(--sk-latas2);
+  --w: 120px;
+  --h: 150px;
+  --t: 6.6s;
+}
+.fx-moedas > i {
+  --tile: var(--sk-moedas1);
+  --w: 100px;
+  --h: 130px;
+  --t: 4.2s;
+}
+.fx-moedas > i:nth-child(2) {
+  --tile: var(--sk-moedas2);
+  --w: 120px;
+  --h: 140px;
+  --t: 6.2s;
+}
+.fx-brasas > i {
+  --tile: var(--sk-brasa1);
+  --w: 90px;
+  --h: 110px;
+  --t: 4.4s;
+  animation-direction: reverse;
+}
+.fx-brasas > i:nth-child(2) {
+  --tile: var(--sk-brasa2);
+  --w: 70px;
+  --h: 90px;
+  --t: 6s;
+}
+.fx-brasas::before {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  z-index: -1;
+  background: linear-gradient(transparent, rgb(255 90 20 / 0.75));
+}
+
+.fx-moscas > i {
+  background: var(--sk-mosca) center / 17px 14px no-repeat;
+  animation: fly-1 4.2s ease-in-out infinite;
+}
+.fx-moscas > i:nth-child(2) {
+  background-size: 14px 11px;
+  animation: fly-2 5.1s ease-in-out infinite;
+}
+.fx-moscas > i:nth-child(3) {
+  background-size: 15px 12px;
+  animation: fly-3 4.7s ease-in-out infinite;
+}
+@keyframes fly-1 {
+  0%,
+  100% {
+    transform: translate(-34%, -14%) rotate(-12deg);
+  }
+  25% {
+    transform: translate(-6%, -27%) rotate(14deg);
+  }
+  50% {
+    transform: translate(32%, -18%) rotate(24deg);
+  }
+  75% {
+    transform: translate(6%, -8%) rotate(-10deg);
+  }
+}
+@keyframes fly-2 {
+  0%,
+  100% {
+    transform: translate(36%, 10%) rotate(16deg);
+  }
+  30% {
+    transform: translate(20%, -20%) rotate(-14deg);
+  }
+  60% {
+    transform: translate(38%, -26%) rotate(10deg);
+  }
+}
+@keyframes fly-3 {
+  0%,
+  100% {
+    transform: translate(-36%, 14%) rotate(-10deg);
+  }
+  35% {
+    transform: translate(-26%, -4%) rotate(16deg);
+  }
+  70% {
+    transform: translate(-39%, -24%) rotate(-20deg);
+  }
+}
+
+.fx-fedor::before {
+  content: "";
+  position: absolute;
+  inset: 30% 0 0;
+  z-index: -1;
+  background: linear-gradient(transparent, rgb(140 220 40 / 0.6));
+}
+.fx-fedor > i {
+  background: var(--sk-fedor) 7% 74% / 14px 40px no-repeat;
+  opacity: 0.85;
+  animation: stink 3.2s ease-out infinite;
+}
+.fx-fedor > i:nth-child(2) {
+  background-position: 94% 50%;
+  animation-delay: -1.1s;
+}
+.fx-fedor > i:nth-child(3) {
+  background-position: 92% 96%;
+  background-size: 11px 32px;
+  animation-delay: -2.2s;
+}
+@keyframes stink {
+  from {
+    transform: translateY(18%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.95;
+  }
+  to {
+    transform: translateY(-34%);
+    opacity: 0;
+  }
+}
+
+.fx-raios::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgb(14 16 48 / 0.85), rgb(14 16 48 / 0.35));
+}
+.fx-raios > i:first-child {
+  --h: 70px;
+  --t: 0.7s;
+  top: -70px;
+  background: var(--sk-chuva) 0 0 / 60px 70px;
+  animation: fx-fall var(--t) linear infinite;
+}
+.fx-raios > i:nth-child(2) {
+  background:
+    var(--sk-raio) 4% 34% / 26px 52px no-repeat,
+    var(--sk-raio) 98% 62% / 20px 40px no-repeat;
+  animation: bolt 4s linear infinite;
+}
+.fx-raios > i:nth-child(3) {
+  background: rgb(226 238 255 / 0.55);
+  opacity: 0;
+  animation: flash 4s linear infinite;
+}
+@keyframes bolt {
+  0%,
+  58%,
+  64%,
+  74%,
+  100% {
+    opacity: 0;
+  }
+  59%,
+  63%,
+  66%,
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes flash {
+  0%,
+  58%,
+  68%,
+  100% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.8;
+  }
+}
+
+.fx-aura > i:first-child {
+  inset: -60%;
+  z-index: -1;
+  background: repeating-conic-gradient(rgb(255 236 140 / 0.85) 0 12deg, transparent 12deg 30deg);
+  animation: holo-turn 14s linear infinite;
+}
+.fx-aura > i:nth-child(2) {
+  z-index: -1;
+  background: radial-gradient(circle at 50% 46%, rgb(255 252 220 / 0.95) 18%, rgb(255 214 80 / 0.55) 42%, transparent 70%);
+  animation: aura-pulse 2.4s ease-in-out infinite alternate;
+}
+.fx-aura > i:nth-child(3) {
+  background: var(--sk-estrelas) center / 100% 100% no-repeat;
+  animation: twinkle 1.7s ease-in-out infinite alternate;
+}
+@keyframes aura-pulse {
+  from {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Vitrine da loja: só anima a carta em que a pessoa está. */
+.skin-still .card-fx > i,
+.skin-still .card-fr > i::before,
+.skin-still .card-fr::after,
+.skin-still .card-gloss::after {
+  animation-play-state: paused;
+  animation-delay: -1.6s;
+}
+.skin-still .fx-moscas > i:nth-child(2) {
+  animation-delay: -4.6s;
+}
+.skin-still .fx-raios > i:nth-child(2) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-fx > i,
+  .card-fr > i::before,
+  .card-fr::after,
+  .card-gloss::after {
+    animation: none !important;
+  }
+  .card-gloss {
+    display: none;
+  }
+}

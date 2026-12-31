@@ -19,6 +19,9 @@ export const players = sqliteTable(
     avatar: text("avatar", { mode: "json" }).$type<AvatarLook | null>(),
     /** Hash (sha256) do link de acesso do jogador; null = sem acesso. Nunca guarda o link em si. */
     accessHash: text("access_hash"),
+    /** Moldura e efeito da carta em uso, comprados na loja (ver src/lib/shop.ts). */
+    frame: text("frame"),
+    effect: text("effect"),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (t) => [
@@ -298,6 +301,42 @@ export const betHandouts = sqliteTable(
   (t) => [index("bet_handouts_edition_idx").on(t.editionId)],
 );
 
+/**
+ * Lucro da Lixos Bet trocado por lixocoins, uma vez por copinha. O que se ganha
+ * em campo não fica gravado: sai dos jogos (ver src/lib/coins.ts).
+ */
+export const canExchanges = sqliteTable(
+  "can_exchanges",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    editionId: integer("edition_id")
+      .notNull()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    coins: integer("coins").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("can_exchanges_player_edition_idx").on(t.playerId, t.editionId)],
+);
+
+/** Itens da loja que cada jogador comprou, pelo preço da hora. */
+export const purchases = sqliteTable(
+  "purchases",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    /** Tipo e item: "moldura:neon". */
+    item: text("item").notNull(),
+    price: integer("price").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("purchases_player_item_idx").on(t.playerId, t.item)],
+);
+
 /** Jogador como o site o usa: sem o hash de acesso, que não deve sair do servidor. */
 export type Player = Omit<typeof players.$inferSelect, "accessHash">;
 export type Team = typeof teams.$inferSelect;
@@ -308,3 +347,5 @@ export type TeamChoice = typeof teamChoices.$inferSelect;
 export type Bet = typeof bets.$inferSelect;
 export type BetHandout = typeof betHandouts.$inferSelect;
 export type Goal = typeof goals.$inferSelect;
+export type CanExchange = typeof canExchanges.$inferSelect;
+export type Purchase = typeof purchases.$inferSelect;
