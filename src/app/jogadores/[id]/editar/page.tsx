@@ -63,6 +63,12 @@ export default async function EditPlayerPage(
         tier={tier}
         canRename={admin}
       />
+      {isMe && (
+        <p className="bet-guest">
+          Molduras e efeitos para a carta você compra com lixocoins na{" "}
+          <Link href="/loja">Loja do Lixão</Link>.
+        </p>
+      )}
       {isMe && !admin && (
         <form action={playerLogoutAction} className="mt-6">
           <button type="submit" className="btn btn-quiet">

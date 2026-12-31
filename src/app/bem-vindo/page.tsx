@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
 import { Arcade } from "@/components/Arcade";
 import { Avatar } from "@/components/Avatar";
+import { CardSkin } from "@/components/CardSkin";
 import { ChartIcon, PencilIcon, SwordsIcon, TrophyIcon } from "@/components/icons";
 import { Trophy3D } from "@/components/icons3d";
 import { currentPlayerId } from "@/lib/auth";
@@ -58,6 +59,7 @@ export default async function WelcomePage() {
 
       {/* A carta do jogador, a mesma da lista de jogadores. */}
       <div className={`player-card tier-${tier} welcome-card champ-latest`}>
+        <CardSkin name={player.name} />
         <span className="flex w-full items-center justify-between gap-1">
           <span className="player-badge" title="Nível: edições disputadas">
             Nv {participations}

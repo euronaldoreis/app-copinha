@@ -57,7 +57,8 @@ function RulesDialog({ close }: { close: () => void }) {
             <li>
               <b>Latinhas</b>
               Todo mundo começa a copinha com {START_CANS}. Quem fica sem nenhuma cata{" "}
-              {HANDOUT_CANS} e volta para o jogo. O saldo não passa de uma copinha para outra.
+              {HANDOUT_CANS} e volta para o jogo. O saldo não passa de uma copinha para outra: no fim, o que passou de {START_CANS} vira
+              lixocoin.
             </li>
             <li>
               <b>Cotação</b>

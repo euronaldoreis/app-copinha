@@ -13,8 +13,10 @@ import {
 } from "@/lib/auth";
 import { ApiFootballError } from "@/lib/apiFootball";
 import * as bet from "@/lib/betServices";
+import * as coin from "@/lib/coinServices";
 import * as live from "@/lib/liveServices";
 import * as svc from "@/lib/services";
+import type { ShopSlot } from "@/lib/shop";
 import type { FormatConfig } from "@/lib/tournament";
 
 export type ActionState = { error?: string; ok?: boolean } | null;
@@ -567,13 +569,13 @@ export async function setMatchTimesAction(
   return run(() => live.setMatchTimes(getDb(), matchId, start, end));
 }
 
-// --- Lixos Bet ---------------------------------------------------------------
+// --- Lixos Bet e loja --------------------------------------------------------
 
 /** Executa uma ação do próprio jogador: quem ele é vem da sessão, nunca da tela. */
 async function runAsPlayer(fn: (playerId: number) => Promise<unknown>): Promise<ActionState> {
   const playerId = await currentPlayerId();
   if (playerId == null)
-    return { error: "Abra o seu link de jogador de novo para apostar." };
+    return { error: "Abra o seu link de jogador de novo para continuar." };
   try {
     await fn(playerId);
   } catch (err) {
@@ -598,6 +600,22 @@ export async function cancelBetAction(betId: number): Promise<ActionState> {
 
 export async function collectCansAction(editionId: number): Promise<ActionState> {
   return runAsPlayer((playerId) => bet.collectCans(getDb(), playerId, editionId));
+}
+
+export async function exchangeCansAction(editionId: number): Promise<ActionState> {
+  return runAsPlayer((playerId) => coin.exchangeCans(getDb(), playerId, editionId));
+}
+
+export async function buyItemAction(itemId: string): Promise<ActionState> {
+  return runAsPlayer((playerId) => coin.buyItem(getDb(), playerId, itemId));
+}
+
+export async function wearItemAction(itemId: string): Promise<ActionState> {
+  return runAsPlayer((playerId) => coin.wearItem(getDb(), playerId, itemId));
+}
+
+export async function removeItemAction(slot: ShopSlot): Promise<ActionState> {
+  return runAsPlayer((playerId) => coin.removeItem(getDb(), playerId, slot));
 }
 
 export async function setBetsOpenAction(matchId: number, open: boolean): Promise<ActionState> {

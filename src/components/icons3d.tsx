@@ -1,6 +1,7 @@
 // Ícones coloridos com volume (degradê, brilho e contorno marinho), no estilo
 // dos contadores de jogo. Diferente de icons.tsx, não herdam a cor do texto.
 import type { SVGProps } from "react";
+import { RECYCLE_ARROWS } from "./icons";
 
 type P = SVGProps<SVGSVGElement>;
 
@@ -52,6 +53,33 @@ export function Trophy3D(props: P) {
       {/* estrela e brilho */}
       <path d="m16 8.3 1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3Z" fill="#fff6c9" opacity="0.9" />
       <path d="M10.6 7.5c-.4 3.6.3 6.5 2.3 8.8" fill="none" stroke="#fffbe6" strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
+    </svg>
+  );
+}
+
+/** Lixocoin: moeda de ouro com o símbolo da reciclagem. */
+export function Coin3D(props: P) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" {...props}>
+      <defs>
+        <linearGradient id="c3d-gold" x1="0" x2="1" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff3a0" />
+          <stop offset="0.45" stopColor="#ffc92e" />
+          <stop offset="1" stopColor="#d97f08" />
+        </linearGradient>
+      </defs>
+      <circle cx="16" cy="17.4" r="13.4" fill="#a85a06" stroke={OUTLINE} strokeWidth="1.6" />
+      <circle cx="16" cy="15.6" r="13.4" fill="url(#c3d-gold)" stroke={OUTLINE} strokeWidth="1.6" />
+      <circle cx="16" cy="15.6" r="10.6" fill="none" stroke="#c9780a" strokeWidth="1.2" />
+      <g transform="translate(16 15.6) scale(0.86) translate(-12 -12)" stroke="#8a4b00" fill="none">
+        {RECYCLE_ARROWS.map((a, i) => (
+          <g key={i}>
+            <path d={a.arc} strokeWidth="3.2" />
+            <path d={a.head} fill="#8a4b00" strokeWidth="1" strokeLinejoin="round" />
+          </g>
+        ))}
+      </g>
+      <path d="M5.6 12.6a11 11 0 0 1 6-6.9" fill="none" stroke="#fffbe6" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

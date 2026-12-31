@@ -13,6 +13,7 @@ import {
   type AvatarLook,
 } from "@/lib/sprite";
 import { Avatar } from "./Avatar";
+import { CardSkin } from "./CardSkin";
 import { toSquareJpeg } from "./PhotoField";
 import { CheckIcon, ShuffleIcon } from "./icons";
 
@@ -136,12 +137,14 @@ export function ProfileEditor({
       {/* Palco: a carta com a prévia e a escolha entre boneco e foto. */}
       <section className="arena-stage card flex flex-col items-center gap-4 px-4 pb-5 pt-6">
         <div className={`player-card profile-card tier-${tier} w-[168px]`}>
+          <CardSkin name={initialName} />
           <span className="profile-card-photo">
             <Avatar
               name={name || initialName}
               photoUrl={shown}
               avatar={custom}
               size={136}
+              tier={false}
             />
           </span>
           <span className="player-plate w-full">

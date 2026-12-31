@@ -2,16 +2,19 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Arcade } from "@/components/Arcade";
 import { Avatar } from "@/components/Avatar";
+import { CardSkin } from "@/components/CardSkin";
 import { ChanceBar } from "@/components/ChanceBar";
 import { ChevronIcon, SwordsIcon } from "@/components/icons";
 import { Empty, PageTitle, Section } from "@/components/ui";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import { BetBanner } from "@/components/BetBrand";
+import { ShopBanner } from "@/components/ShopBrand";
 import { LiveRefresh, LiveTag } from "@/components/LiveParts";
 import { getDb } from "@/db";
 import { currentPlayerId } from "@/lib/auth";
 import { isAdmin } from "@/lib/auth";
 import { getWallet } from "@/lib/betServices";
+import { getAccount, pendingExchanges } from "@/lib/coinServices";
 import { VersionLink } from "@/components/Changelog";
 import { LATEST } from "@/lib/changelog";
 import { getData } from "@/lib/data";
@@ -181,10 +184,13 @@ export default async function HomePage() {
     views.find((v) => v.edition.status === "andamento") ??
     views.find((v) => v.edition.status === "inscricoes");
   const betting = open?.edition.status === "andamento" ? open.edition.id : null;
-  const [wallet, goals] = await Promise.all([
+  const [wallet, goals, account, cans] = await Promise.all([
     betting != null && myId != null ? getWallet(getDb(), betting, myId) : null,
     betting != null ? goalsByMatch(getDb(), betting) : new Map<number, GoalMark[]>(),
+    myId != null ? getAccount(getDb(), data, myId) : null,
+    myId != null ? pendingExchanges(getDb(), data, myId) : [],
   ]);
+  const toExchange = cans.reduce((sum, x) => sum + x.coins, 0);
   const champions = views.flatMap((v) => {
     const entry = v.entries.find((e) => e.result === "campeao");
     return entry ? [{ edition: v.edition, entry }] : [];
@@ -246,10 +252,23 @@ export default async function HomePage() {
         </div>
       )}
 
+      {views.length > 0 && (
+        <div className="mt-5">
+          <ShopBanner
+            balance={account?.balance ?? null}
+            text={
+              toExchange > 0
+                ? `Você tem ${plural(toExchange, "latinha", "latinhas")} para trocar`
+                : "Molduras e efeitos para a sua carta"
+            }
+          />
+        </div>
+      )}
+
       {champions.length > 0 && (
         <Section title="Campeões" reveal>
           {/* Faixa de cartas: do campeão mais recente para o mais antigo. */}
-          <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-3 pt-1 [scrollbar-width:none]">
+          <div className="-mx-4 flex gap-3 overflow-x-auto -mt-3 px-4 pb-3 pt-7 [scrollbar-width:none]">
             {champions.map(({ edition, entry }, i) => (
               <Link
                 key={edition.id}
@@ -257,6 +276,7 @@ export default async function HomePage() {
                 style={{ "--i": Math.min(i, 8) } as CSSProperties}
                 className={`player-card tier-${tierById.get(entry.playerId) ?? "campeao"} ${i === 0 ? "champ-latest" : "anim-pop"} w-[88px] shrink-0 !gap-1 !px-1.5`}
               >
+                <CardSkin name={entry.player.name} />
                 <Avatar
                   name={entry.player.name}
                   photoUrl={entry.player.photoUrl}

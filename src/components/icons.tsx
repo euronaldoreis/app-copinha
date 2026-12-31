@@ -159,7 +159,7 @@ export const BallIcon = icon(
 
 // Três setas em roda (reciclagem), calculadas: cada uma é um arco de 78 graus
 // com a ponta em triângulo.
-const RECYCLE_ARROWS = [0, 120, 240].map((start) => {
+export const RECYCLE_ARROWS = [0, 120, 240].map((start) => {
   const at = (deg: number, r: number) => {
     const a = ((deg - 90) * Math.PI) / 180;
     return [12 + r * Math.cos(a), 12 + r * Math.sin(a)] as const;

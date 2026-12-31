@@ -7,6 +7,7 @@ import { BetRules } from "@/components/BetRules";
 import { CollectButton } from "@/components/BetSlip";
 import { BetTabs, type BetTab } from "@/components/BetTabs";
 import { BetResult, BetTickets, type Ticket } from "@/components/BetTickets";
+import { CanExchange } from "@/components/CanExchange";
 import { TitleBoard, TitleTeaser, type Contender } from "@/components/BetTitle";
 import { LeaderRow, PlayerMedia } from "@/components/Leaderboard";
 import type { MatchSide } from "@/components/TeamShield";
@@ -35,6 +36,7 @@ import {
   type BetPick,
 } from "@/lib/bets";
 import { lastEditionWithBets, listBets, titlePrices } from "@/lib/betServices";
+import { pendingExchanges } from "@/lib/coinServices";
 import { getData } from "@/lib/data";
 import { computeElo } from "@/lib/elo";
 import { plural } from "@/lib/labels";
@@ -79,7 +81,10 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
     currentPlayerId(),
     props.searchParams,
   ]);
-  const view = await pickView(allEditionViews(data), search.edicao);
+  const [view, exchangeable] = await Promise.all([
+    pickView(allEditionViews(data), search.edicao),
+    myId != null ? pendingExchanges(getDb(), data, myId) : [],
+  ]);
   if (!view)
     return (
       <>
@@ -471,6 +476,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
             : "Esta copinha já acabou. As próximas apostas abrem no sorteio da tabela."}
         </p>
       )}
+      <CanExchange pending={exchangeable} />
       <BetTabs tabs={tabs} live={live} playing={games.some((g) => g.live)} />
       <BetResult tickets={tickets} storageKey={`lixos-bet:${edition.id}:${myId}`} />
     </>
