@@ -27,6 +27,14 @@ const look = (title: string, text: string): Change => ({ kind: "visual", title, 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.5",
+    date: "2026-12-30",
+    title: "Menu com vida",
+    changes: [
+      look("Ícones do menu animados", "No toque, a taça brilha, as espadas se batem, a porta da casa se abre e a camisa mostra a 10."),
+    ],
+  },
+  {
     version: "4.4",
     date: "2026-12-30",
     title: "Um time para todos",

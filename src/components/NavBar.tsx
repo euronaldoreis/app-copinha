@@ -2,21 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HomeIcon, ShirtIcon, SwordsIcon, TrophyIcon } from "./icons";
+import { useState } from "react";
+import { HomeNavIcon, ShirtNavIcon, SwordsNavIcon, TrophyNavIcon } from "./NavIcons";
 
 const ITEMS = [
-  { href: "/", label: "Início", icon: HomeIcon },
-  { href: "/edicoes", label: "Edições", icon: SwordsIcon },
-  { href: "/ranking", label: "Ranking", icon: TrophyIcon },
-  { href: "/jogadores", label: "Lixos", icon: ShirtIcon },
+  { href: "/", label: "Início", icon: HomeNavIcon },
+  { href: "/edicoes", label: "Edições", icon: SwordsNavIcon },
+  { href: "/ranking", label: "Ranking", icon: TrophyNavIcon },
+  { href: "/jogadores", label: "Lixos", icon: ShirtNavIcon },
 ];
 
 /**
  * Menu fixo no rodapé, como a barra de um jogo. O botão aceso desliza até a aba
- * escolhida (com um leve "quique" no fim), o ícone dela pula e o rótulo acende.
+ * escolhida (com um leve "quique" no fim), o ícone dela cresce e o rótulo
+ * acende. No toque, cada ícone faz a sua graça (ver NavIcons.tsx).
  */
 export function NavBar() {
   const pathname = usePathname();
+  // Toques em cada aba: o ícone se anima a cada um, até no da tela atual.
+  const [taps, setTaps] = useState<Record<string, number>>({});
   const current = ITEMS.findIndex(({ href }) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href),
   );
@@ -47,9 +51,10 @@ export function NavBar() {
               href={href}
               aria-label={label}
               aria-current={active ? "page" : undefined}
-              className={`nav-tab ${active ? "nav-tab-on" : ""}`}
+              className={`nav-tab ${active ? "nav-tab-on" : ""} ${taps[href] ? "is-tapped" : ""}`}
+              onClick={() => setTaps((t) => ({ ...t, [href]: (t[href] ?? 0) + 1 }))}
             >
-              <Icon width={26} height={26} className="nav-icon" />
+              <Icon taps={taps[href] ?? 0} />
               <span>{label}</span>
             </Link>
           );
