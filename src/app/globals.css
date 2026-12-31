@@ -3996,19 +3996,29 @@ fieldset label:has(input[type="radio"]:checked) {
     background: var(--color-night);
   }
   .lb-ring-vice {
-    background: linear-gradient(#d9c4ff, #7a4fd1);
+    --tier-solid: #8450e6;
+    --tier: linear-gradient(#d9c4ff, #7a4fd1);
+    background: var(--tier);
   }
   .lb-ring-podio {
-    background: linear-gradient(#bfe0ff, #3b82e0);
+    --tier-solid: #2f86f0;
+    --tier: linear-gradient(#bfe0ff, #3b82e0);
+    background: var(--tier);
   }
   .lb-ring-campeao {
-    background: linear-gradient(#ffe58a, #f2a91c);
+    --tier-solid: #ffb114;
+    --tier: linear-gradient(#ffe58a, #f2a91c);
+    background: var(--tier);
   }
   .lb-ring-esmeralda {
-    background: linear-gradient(#b8f5d2, #17a85e);
+    --tier-solid: #12b35c;
+    --tier: linear-gradient(#b8f5d2, #17a85e);
+    background: var(--tier);
   }
   .lb-ring-rubi {
-    background: linear-gradient(#ffc2cf, #c81d3f);
+    --tier-solid: #e01b45;
+    --tier: linear-gradient(#ffc2cf, #c81d3f);
+    background: var(--tier);
   }
 
   /* Pódio: degraus sobem e os jogadores caem no lugar. */
@@ -6336,6 +6346,7 @@ label:has(> input[type="date"]) {
   }
   .mi-face > .lb-avatar {
     --ring: 0.85em !important;
+    --base: 0.85em !important;
   }
   .mi-face > span:first-child:not(.lb-avatar),
   .mi-face > .lb-avatar > span {
