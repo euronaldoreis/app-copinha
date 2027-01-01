@@ -2,6 +2,7 @@
 // com o placar e o relógio, e quando a aposta trava ou volta. Só funções puras.
 import type { Bet, Goal, Match } from "@/db/schema";
 import { toChance, type Chance } from "./elo";
+import { LIVE_BETS } from "./features";
 import { estimates, hasBoard, inPeriods } from "./gameTime";
 import {
   EXTRA_FIRST,
@@ -186,6 +187,7 @@ type LiveMatch = Pick<
 /**
  * Banca ao vivo: o que vale agora numa partida em andamento, com os gols dela.
  * Junta o que só depende do histórico (ritmo e média de gols) uma vez só.
+ * Sem banca (null) fora do jogo ou com as apostas ao vivo desligadas.
  */
 export function liveDesk(data: AllData) {
   const editions = new Map(data.editions.map((e) => [e.id, e]));
@@ -193,7 +195,7 @@ export function liveDesk(data: AllData) {
   const average = goalAverage(data.matches);
   return (match: LiveMatch, goals: GoalStamp[], before: Chance | null, now: number): LiveMarket | null => {
     const edition = editions.get(match.editionId);
-    if (!edition || edition.status !== "andamento" || !isLive(match)) return null;
+    if (!LIVE_BETS || !edition || edition.status !== "andamento" || !isLive(match)) return null;
     const time = timeLeft(segmentsOf(match), estimate(match), now);
     const closing = hasBoard(edition.game) ? lastOnBoard(time) : Math.min(LAST_MS, time.length / 4);
     const knockout = match.stage !== "grupo";

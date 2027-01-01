@@ -133,6 +133,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
       const away = side(m.awayEntryId!);
       const knockout = m.stage !== "grupo";
       const chance = elo.chance(home.playerId, away.playerId, knockout);
+      const market = desk(m, scored.filter((g) => g.matchId === m.id), chance, now);
       const placed = settled.filter((s) => s.bet.matchId === m.id && s.status === "aberta");
       const own = (atLive: boolean) =>
         placed
@@ -153,7 +154,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         away,
         knockout,
         odds: oddsOf(chance, knockout),
-        market: desk(m, scored.filter((g) => g.matchId === m.id), chance, now),
+        market,
         open: betsOpen(m, edition.status, now),
         closeAt: m.betsCloseAt,
         live: isLive(m)
@@ -164,7 +165,7 @@ export default async function LixosBetPage(props: PageProps<"/lixos-bet">) {
         mine: own(false)[0] ?? null,
         mineLive: own(true),
         returned: isLive(m) ? lastReturned(mine.filter((s) => s.bet.matchId === m.id)) : 0,
-        allowed: allowedPicks(m, myEntry, isLive(m)),
+        allowed: allowedPicks(m, myEntry, market != null),
         myGame: myEntry != null && (m.homeEntryId === myEntry || m.awayEntryId === myEntry),
       };
     });

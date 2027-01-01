@@ -75,7 +75,7 @@ async function parseMinute(tx: Db, match: Match, value: unknown, current?: numbe
   };
 }
 
-/** Bola rolando. As apostas de antes do jogo fecham junto, e abrem as ao vivo. */
+/** Bola rolando. As apostas de antes do jogo fecham junto e, se estiverem ligadas, abrem as ao vivo. */
 export async function startMatch(db: Db, matchId: number) {
   await db.transaction(async (tx) => {
     const match = await getMatch(tx, matchId);

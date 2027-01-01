@@ -27,6 +27,22 @@ const look = (title: string, text: string): Change => ({ kind: "visual", title, 
 
 export const RELEASES: Release[] = [
   {
+    version: "4.8",
+    date: "2027-01-01",
+    title: "Lixos Bet só antes do jogo",
+    changes: [
+      news("Apostas ao vivo em pausa", "Por enquanto, as apostas de cada jogo fecham quando a bola rola. Aposte antes do apito."),
+    ],
+  },
+  {
+    version: "4.7",
+    date: "2026-12-31",
+    title: "Campeão com moldura",
+    changes: [
+      fix("Cor da categoria com moldura", "Quem usava moldura da loja perdia no retrato o dourado de campeão. Agora ele aparece no fundo, atrás do jogador."),
+    ],
+  },
+  {
     version: "4.6",
     date: "2026-12-30",
     title: "Lixocoins",

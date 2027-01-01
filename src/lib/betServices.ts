@@ -21,6 +21,7 @@ import {
   type BetPick,
 } from "./bets";
 import { computeElo, type Chance } from "./elo";
+import { LIVE_BETS } from "./features";
 import { goalCount, isLive, type GoalMark } from "./live";
 import { liveDesk } from "./liveBets";
 import { listGoals } from "./liveServices";
@@ -160,7 +161,7 @@ export async function placeBet(db: Db, playerId: number, input: BetInput) {
   const knockout = target.stage !== "grupo";
   const chance = computeElo(data).chance(home, away, knockout);
   // A partida começou (ou voltou para a fila) enquanto o bilhete estava aberto.
-  if (!input.live !== !isLive(target)) throw new UserError(CLOSED);
+  if (!input.live !== !isLive(target) || (input.live && !LIVE_BETS)) throw new UserError(CLOSED);
   if (input.live) return placeLiveBet(db, playerId, data, target, chance, pick, stake, input.odds);
   const odds = oddsOf(chance, knockout);
   const price = pick === "home" || pick === "draw" || pick === "away" ? odds[pick] : null;
