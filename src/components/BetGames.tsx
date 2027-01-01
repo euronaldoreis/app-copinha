@@ -33,7 +33,7 @@ export interface BetGame {
   knockout: boolean;
   /** Cotação de antes do jogo. */
   odds: Odds;
-  /** Com a bola rolando: a cotação desta hora e se dá para apostar. */
+  /** Aposta com a bola rolando: a cotação desta hora e se dá para apostar. Null sem ela. */
   market: LiveMarket | null;
   /** Aberto quando a página foi montada; no navegador vale o relógio. */
   open: boolean;
@@ -104,7 +104,7 @@ export function BetGames({
             now={now}
             canBet={balance != null}
             admin={admin}
-            onPick={(pick) => setSlip({ matchId: g.matchId, pick, live: g.live != null })}
+            onPick={(pick) => setSlip({ matchId: g.matchId, pick, live: g.market != null })}
           />
         ))}
       </div>
@@ -221,6 +221,7 @@ function GameCard({
         <em aria-hidden="true">x</em>
         <Side side={game.away} right />
       </div>
+      {game.live && !market && <p className="bet-live-bar">Bola rolando: apostas fechadas</p>}
       {market && (
         <p className={`bet-live-bar ${market.open ? "is-open" : ""}`}>
           {market.open ? (
@@ -237,7 +238,7 @@ function GameCard({
           const allowed = game.allowed.includes(pick);
           const odds = oddsNow(game, pick);
           // Ao vivo dá para apostar de novo: o botão só ganha um contorno.
-          const isMine = !game.live && mine?.pick === pick;
+          const isMine = !market && mine?.pick === pick;
           const again = mineLive.some((b) => b.pick === pick);
           return (
             <button
@@ -247,7 +248,7 @@ function GameCard({
               className={
                 isMine ? "is-mine" : (canBet && !allowed) || odds == null ? "is-off" : again ? "is-again" : ""
               }
-              aria-pressed={canBet && !game.live ? isMine : undefined}
+              aria-pressed={canBet && !market ? isMine : undefined}
               disabled={!open || !canBet || !allowed || odds == null}
               onClick={() => onPick(pick)}
             >
@@ -260,7 +261,7 @@ function GameCard({
       {mine && (
         <PlacedNote
           bets={[mine]}
-          label={game.live ? `Antes, ${onPickOf(game, mine.pick)}:` : "Você pôs"}
+          label={market ? `Antes, ${onPickOf(game, mine.pick)}:` : "Você pôs"}
         />
       )}
       {picks.map((pick) => {
@@ -278,7 +279,7 @@ function GameCard({
           Placar mudou: {game.returned === 1 ? "voltou 1 latinha" : `voltaram ${game.returned} latinhas`}
         </p>
       )}
-      {game.myGame && game.live ? (
+      {game.myGame && market ? (
         <p className="bet-note">Você está jogando: sem aposta ao vivo.</p>
       ) : (
         game.myGame && !mine && open && <p className="bet-note">No seu jogo, só vale apostar em você.</p>

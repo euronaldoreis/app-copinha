@@ -39,6 +39,9 @@ import {
 import type { AllData } from "@/lib/stats";
 import { playOrder } from "@/lib/tournament";
 
+// O recurso está desligado no app (ver features.ts): aqui ele é testado ligado.
+vi.mock("@/lib/features", () => ({ LIVE_BETS: true }));
+
 const MIN = 60_000;
 const T0 = Date.parse("2026-12-30T23:00:00Z");
 const at = (min: number) => new Date(T0 + min * MIN).toISOString();
